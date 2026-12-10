@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUuid>
 
 #include "Theme.h"
@@ -67,23 +68,38 @@ int DataStore::savedInterfaceScale()
 DataStore::LoadResult DataStore::load()
 {
     const QString path = filePath();
+    m_saveDisabled = false;   // a retry starts fresh
     if (!QFile::exists(path))
         return LoadResult::Missing;
 
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
+    // Another program (antivirus, OneDrive, a copy of Focal that is closing)
+    // can hold the file for a moment, so try for a few seconds before
+    // deciding it is unreadable or damaged.
+    bool opened = false;
+    QJsonParseError error;
+    QJsonDocument doc;
+    bool looksLikeFocal = false;
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (attempt > 0)
+            QThread::msleep(300);
+        QFile file(path);
+        opened = file.open(QIODevice::ReadOnly);
+        if (!opened)
+            continue;
+        doc = QJsonDocument::fromJson(file.readAll(), &error);
+        // Valid JSON isn't enough: it must look like a Focal save (version
+        // number and a settings object).
+        const QJsonObject root = doc.object();
+        looksLikeFocal = error.error == QJsonParseError::NoError && doc.isObject()
+                         && root["version"].isDouble() && root["settings"].isObject();
+        if (looksLikeFocal)
+            break;
+    }
+    if (!opened) {
         m_saveDisabled = true;
         return LoadResult::Unreadable;
     }
-    QJsonParseError error;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
-    file.close();
-
-    // Valid JSON isn't enough: it must look like a Focal save (version number
-    // and a settings object); anything else is backed up like a damaged file.
-    const QJsonObject root = doc.object();
-    const bool looksLikeFocal = doc.isObject() && root["version"].isDouble() && root["settings"].isObject();
-    if (error.error != QJsonParseError::NoError || !looksLikeFocal) {
+    if (!looksLikeFocal) {   // damaged: back it up before anything replaces it
         // Only replace the damaged file once a backup copy really exists.
         // A new, uniquely named backup: older recovery copies are never deleted.
         const QString backup = path + QDateTime::currentDateTime().toString("'.bak-'yyyyMMdd-HHmmss-")

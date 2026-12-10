@@ -70,8 +70,24 @@ int main(int argc, char* argv[])
     // Load saved data. Demo data is only written for a brand-new user; an
     // existing file that can't be read is never overwritten.
     DataStore store;
-    switch (store.load()) {
+    DataStore::LoadResult loaded = store.load();
+    // The user's file exists but can't be read right now (another program has
+    // it open): never start on sample data in its place; let the user retry.
+    while (loaded == DataStore::LoadResult::Unreadable) {
+        const auto answer = QMessageBox::warning(
+            nullptr, "Focal",
+            QObject::tr("Focal can't open your data file right now:\n%1\n\n"
+                        "Another program may be using it (for example another copy of Focal, "
+                        "antivirus or OneDrive). Your data is safe and untouched.\n\n"
+                        "Close the other program and choose Retry.").arg(store.filePath()),
+            QMessageBox::Retry | QMessageBox::Close, QMessageBox::Retry);
+        if (answer != QMessageBox::Retry)
+            return 0;
+        loaded = store.load();
+    }
+    switch (loaded) {
     case DataStore::LoadResult::Loaded:
+    case DataStore::LoadResult::Unreadable:   // handled by the loop above
         break;
     case DataStore::LoadResult::Missing:
         DemoData::fill(store);
@@ -83,13 +99,6 @@ int main(int argc, char* argv[])
         QMessageBox::information(nullptr, "Focal",
             QObject::tr("Your data file was damaged, so Focal started with sample data.\n"
                         "A copy of the old file was kept at:\n%1").arg(store.backupPath()));
-        break;
-    case DataStore::LoadResult::Unreadable:  // keep the file; run without saving
-        DemoData::fill(store);
-        QMessageBox::warning(nullptr, "Focal",
-            QObject::tr("Focal couldn't read or back up your data file:\n%1\n\n"
-                        "It will run with sample data and won't save changes, so your file stays untouched.")
-                .arg(store.filePath()));
         break;
     }
     applyTheme(app, store);
