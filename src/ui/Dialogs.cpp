@@ -10,6 +10,8 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSlider>
+#include <QAudioDevice>
+#include <QMediaDevices>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -234,6 +236,27 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
     form->addRow(tr("Alarm sound"), soundBox);
     form->addRow(tr("Volume"), volume);
 
+    // Alarm output: Windows' default, or a specific device (monitor, headset...).
+    auto* deviceCombo = new QComboBox;
+    auto fillDevices = [deviceCombo](const QString& select) {
+        deviceCombo->clear();
+        deviceCombo->addItem(tr("System default (follows Windows)"), QString());
+        for (const QAudioDevice& device : QMediaDevices::audioOutputs())
+            deviceCombo->addItem(device.description(), QString::fromUtf8(device.id()));
+        int index = deviceCombo->findData(select);
+        if (index < 0 && !select.isEmpty()) {   // saved device is unplugged: keep the choice
+            deviceCombo->addItem(tr("Saved device (not connected, uses default)"), select);
+            index = deviceCombo->count() - 1;
+        }
+        deviceCombo->setCurrentIndex(qMax(0, index));
+    };
+    fillDevices(s.alarmDevice);
+    auto* devices = new QMediaDevices(this);
+    connect(devices, &QMediaDevices::audioOutputsChanged, this, [=] {
+        fillDevices(deviceCombo->currentData().toString());   // plugged / unplugged
+    });
+    form->addRow(tr("Alarm output"), deviceCombo);
+
     // Appearance: Minimal (calm, light) or Groovy (dark, vibrant, profile-centric).
     form->addRow(Ui::label(QString()));
     form->addRow(Ui::label(tr("APPEARANCE"), "caption"));
@@ -258,7 +281,8 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
     updateRemove();
     connect(soundCombo, &QComboBox::currentIndexChanged, this, updateRemove);
     connect(preview, &QPushButton::clicked, this, [=] {
-        player->play(soundCombo->currentData().toString(), volume->value());
+        player->play(soundCombo->currentData().toString(), volume->value(),
+                     deviceCombo->currentData().toString());
     });
     connect(addSound, &QPushButton::clicked, this, [=] {
         const QString path = QFileDialog::getOpenFileName(
@@ -284,7 +308,7 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
         }
         emit store->changed();
         fillSounds("file:" + file);
-        player->play("file:" + file, volume->value());
+        player->play("file:" + file, volume->value(), deviceCombo->currentData().toString());
     });
     connect(removeSound, &QPushButton::clicked, this, [=] {
         const QString id = soundCombo->currentData().toString();
@@ -355,6 +379,7 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
         st.soundEnabled = sound->isChecked();
         st.alarmSound = soundCombo->currentData().toString();
         st.alarmVolume = volume->value();
+        st.alarmDevice = deviceCombo->currentData().toString();
         st.uiMode = mode->currentIndex() == 1 ? "groovy" : "minimal";
         st.interfaceScale = sizeCombo->currentData().toInt();
         if (!store->save()) {   // not saved: undo right away and keep the dialog open

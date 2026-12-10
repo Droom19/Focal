@@ -16,6 +16,7 @@ struct Settings {
     bool soundEnabled = true;
     QString alarmSound = "builtin:chime";   // "builtin:<name>" or "file:<media file name>"
     int alarmVolume = 70;                   // 0-100
+    QString alarmDevice;                    // audio output id; empty = Windows' default output
     QStringList customSounds;               // user sounds, file names in the media folder
     QString uiMode = "minimal";             // "minimal" (light, calm) or "groovy" (dark, vibrant)
     int interfaceScale = 100;               // percent; enlarges the whole UI (applied at startup)
@@ -34,6 +35,7 @@ struct Settings {
                 {"soundEnabled", soundEnabled},
                 {"alarmSound", alarmSound},
                 {"alarmVolume", alarmVolume},
+                {"alarmDevice", alarmDevice},
                 {"customSounds", QJsonArray::fromStringList(customSounds)},
                 {"uiMode", uiMode},
                 {"interfaceScale", interfaceScale},
@@ -54,6 +56,7 @@ struct Settings {
         s.soundEnabled = o["soundEnabled"].toBool(true);
         s.alarmSound = o["alarmSound"].toString(s.alarmSound);
         s.alarmVolume = qBound(0, o["alarmVolume"].toInt(70), 100);
+        s.alarmDevice = o["alarmDevice"].toString();
         s.uiMode = o["uiMode"].toString() == "groovy" ? "groovy" : "minimal";
         s.interfaceScale = qBound(90, o["interfaceScale"].toInt(100), 200);
         for (const QJsonValue& v : o["customSounds"].toArray())

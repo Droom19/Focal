@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QAudioDevice>
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
@@ -16,11 +17,14 @@ class SoundPlayer : public QObject {
 public:
     explicit SoundPlayer(DataStore* store, QObject* parent = nullptr);
 
-    void play(const QString& soundId, int volume);   // volume 0-100
+    // volume 0-100; deviceId: an audio output id, empty = Windows' default output.
+    void play(const QString& soundId, int volume, const QString& deviceId = QString());
     void playAlarm();                                // uses the current Settings
 
     static QStringList builtInIds();
     static QString displayName(const QString& soundId);
+    // The output with that id, or Windows' default if it's empty or unplugged.
+    static QAudioDevice outputDevice(const QString& deviceId);
 
 signals:
     void playbackFailed(const QString& soundId);   // a user file couldn't be played
@@ -31,6 +35,7 @@ private:
 
     DataStore* m_store;
     QString m_currentId;   // the user sound being played, if any
+    QString m_deviceId;    // output used for the current sound (and its fallback)
     QMediaPlayer* m_player;
     QAudioOutput* m_output;
 };

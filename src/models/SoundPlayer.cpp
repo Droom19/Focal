@@ -31,9 +31,9 @@ void SoundPlayer::playUrl(const QUrl& url, const QString& userSoundId, int volum
 {
     m_currentId = userSoundId;
     m_player->stop();
-    // Follow Windows' current default output (speakers, headphones...), even
-    // if it changed while Focal was open.
-    m_output->setDevice(QMediaDevices::defaultAudioOutput());
+    // The chosen output, or Windows' current default (looked up each time, so
+    // it follows changes made while Focal is open).
+    m_output->setDevice(outputDevice(m_deviceId));
     m_output->setVolume(qBound(0, volume, 100) / 100.0f);
     m_player->setSource(url);
     m_player->play();
@@ -77,8 +77,18 @@ QString SoundPlayer::displayName(const QString& soundId)
     return dash > 0 ? base.left(dash) : base;
 }
 
-void SoundPlayer::play(const QString& soundId, int volume)
+QAudioDevice SoundPlayer::outputDevice(const QString& deviceId)
 {
+    if (!deviceId.isEmpty())
+        for (const QAudioDevice& device : QMediaDevices::audioOutputs())
+            if (QString::fromUtf8(device.id()) == deviceId)
+                return device;
+    return QMediaDevices::defaultAudioOutput();   // not chosen, or unplugged
+}
+
+void SoundPlayer::play(const QString& soundId, int volume, const QString& deviceId)
+{
+    m_deviceId = deviceId;
     if (soundId.startsWith("file:")) {
         const QString path = m_store->mediaPath(soundId.mid(5));
         m_output->setVolume(qBound(0, volume, 100) / 100.0f);
@@ -94,5 +104,6 @@ void SoundPlayer::play(const QString& soundId, int volume)
 
 void SoundPlayer::playAlarm()
 {
-    play(m_store->settings.alarmSound, m_store->settings.alarmVolume);
+    const Settings& s = m_store->settings;
+    play(s.alarmSound, s.alarmVolume, s.alarmDevice);
 }
