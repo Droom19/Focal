@@ -29,7 +29,8 @@ plus a small reward system that keeps you motivated.
   Settings → *Interface size* (90–200%) enlarges everything. Drawings are vector-based and icons are
   rendered for high-DPI screens, so nothing gets blurry.
 
-On first launch, Focal asks for your name and daily goal, and loads realistic demo data so every screen has content.
+On first launch, Focal asks for your name and daily goal and starts fresh, with no progress yet.
+To explore every screen with realistic example data, use **Settings → Reset to demo data**.
 
 ## How to run
 

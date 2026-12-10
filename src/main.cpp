@@ -13,7 +13,6 @@
 
 #include "Theme.h"
 #include "data/DataStore.h"
-#include "data/DemoData.h"
 #include "models/PomodoroTimer.h"
 #include "ui/Dialogs.h"
 #include "ui/MainWindow.h"
@@ -89,15 +88,15 @@ int main(int argc, char* argv[])
     case DataStore::LoadResult::Loaded:
     case DataStore::LoadResult::Unreadable:   // handled by the loop above
         break;
-    case DataStore::LoadResult::Missing:
-        DemoData::fill(store);
+    case DataStore::LoadResult::Missing:     // first launch: a clean start, zero progress
+        store.clearAll();                    // (example data: Settings > Reset to demo data)
         store.save();
         break;
-    case DataStore::LoadResult::Corrupt:     // backed up to .bak, safe to replace
-        DemoData::fill(store);
+    case DataStore::LoadResult::Corrupt:     // backed up first, safe to replace
+        store.clearAll();
         store.save();
         QMessageBox::information(nullptr, "Focal",
-            QObject::tr("Your data file was damaged, so Focal started with sample data.\n"
+            QObject::tr("Your data file was damaged, so Focal started fresh.\n"
                         "A copy of the old file was kept at:\n%1").arg(store.backupPath()));
         break;
     }
