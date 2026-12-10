@@ -1,0 +1,21 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/focal.png</file>
+        <file>icons/check.png</file>
+        <file>icons/check@2x.png</file>
+        <file>icons/check@3x.png</file>
+        <file>icons/check@4x.png</file>
+        <file>sounds/chime.wav</file>
+        <file>sounds/bell.wav</file>
+        <file>sounds/marimba.wav</file>
+        <file>sounds/digital.wav</file>
+        <file>sounds/kalimba.wav</file>
+        <file>sounds/harp.wav</file>
+        <file>sounds/musicbox.wav</file>
+        <file>sounds/bowl.wav</file>
+        <file>sounds/arcade.wav</file>
+        <file>sounds/droplets.wav</file>
+        <file>sounds/doorbell.wav</file>
+        <file>sounds/piano.wav</file>
+    </qresource>
+</RCC>

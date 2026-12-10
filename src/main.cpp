@@ -1,0 +1,146 @@
+#include <functional>
+
+#include <QApplication>
+#include <QDir>
+#include <QLockFile>
+#include <QStandardPaths>
+#include <QIcon>
+#include <QMessageBox>
+#include <QPalette>
+#include <QPointer>
+#include <QStyleFactory>
+#include <QTimer>
+
+#include "Theme.h"
+#include "data/DataStore.h"
+#include "data/DemoData.h"
+#include "models/PomodoroTimer.h"
+#include "ui/Dialogs.h"
+#include "ui/MainWindow.h"
+#include "ui/UiHelpers.h"
+
+// Applies the palette chosen in the Rewards shop to the whole application:
+// Fusion style + a themed QPalette + the generated style sheet.
+static void applyTheme(QApplication& app, const DataStore& store)
+{
+    Theme::applyMode(store.settings.groovy(), store.rewards.palette);
+    QApplication::setStyle(QStyleFactory::create("Fusion"));
+    QPalette pal;
+    pal.setColor(QPalette::Window, Theme::Background);
+    pal.setColor(QPalette::WindowText, Theme::Text);
+    pal.setColor(QPalette::Base, Theme::Input);
+    pal.setColor(QPalette::AlternateBase, Theme::Surface);
+    pal.setColor(QPalette::Text, Theme::Text);
+    pal.setColor(QPalette::Button, Theme::SurfaceAlt);
+    pal.setColor(QPalette::ButtonText, Theme::Text);
+    pal.setColor(QPalette::Highlight, Theme::Primary);
+    pal.setColor(QPalette::HighlightedText, Theme::TextOnDark);
+    pal.setColor(QPalette::ToolTipBase, Theme::Text);
+    pal.setColor(QPalette::ToolTipText, Theme::Surface);
+    pal.setColor(QPalette::PlaceholderText, Theme::TextMuted);
+    app.setPalette(pal);
+    app.setFont(QFont(Theme::FontFamily, Theme::FontSize));
+    app.setStyleSheet(Theme::styleSheet());
+    QApplication::setWindowIcon(QIcon(Ui::appIcon(store.rewards.icon, 256)));
+}
+
+int main(int argc, char* argv[])
+{
+    QApplication::setApplicationName("Focal");   // data goes to %APPDATA%\Focal
+
+    // "Interface size" (Settings) must be applied before QApplication exists:
+    // Qt then lays out and draws everything at that scale, so nothing blurs.
+    // Always set it (also 1.0), so a restart from 150% back to 100% isn't
+    // left with the factor inherited from the previous instance.
+    qputenv("QT_SCALE_FACTOR", QByteArray::number(DataStore::savedInterfaceScale() / 100.0));
+
+    QApplication app(argc, argv);
+
+    // Only one Focal at a time: two copies would overwrite each other's data.
+    // After an "interface size" restart, wait for the old copy to close.
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dataDir);
+    QLockFile instanceLock(dataDir + "/focal.lock");
+    const bool restarted = app.arguments().contains("--restarted");
+    if (!instanceLock.tryLock(restarted ? 10000 : 300)) {
+        QMessageBox::information(nullptr, "Focal", QObject::tr("Focal is already open."));
+        return 0;
+    }
+
+    // Load saved data. Demo data is only written for a brand-new user; an
+    // existing file that can't be read is never overwritten.
+    DataStore store;
+    switch (store.load()) {
+    case DataStore::LoadResult::Loaded:
+        break;
+    case DataStore::LoadResult::Missing:
+        DemoData::fill(store);
+        store.save();
+        break;
+    case DataStore::LoadResult::Corrupt:     // backed up to .bak, safe to replace
+        DemoData::fill(store);
+        store.save();
+        QMessageBox::information(nullptr, "Focal",
+            QObject::tr("Your data file was damaged, so Focal started with sample data.\n"
+                        "A copy of the old file was kept at:\n%1").arg(store.backupPath()));
+        break;
+    case DataStore::LoadResult::Unreadable:  // keep the file; run without saving
+        DemoData::fill(store);
+        QMessageBox::warning(nullptr, "Focal",
+            QObject::tr("Focal couldn't read or back up your data file:\n%1\n\n"
+                        "It will run with sample data and won't save changes, so your file stays untouched.")
+                .arg(store.filePath()));
+        break;
+    }
+    applyTheme(app, store);
+
+    if (!store.settings.onboarded) {
+        OnboardingDialog onboarding(&store);
+        onboarding.exec();
+        store.settings.onboarded = true;   // don't ask again even if closed
+        store.commit();
+    }
+
+    // The timer lives outside the window so a running Pomodoro survives
+    // the window being rebuilt after a palette/icon/pet change.
+    PomodoroTimer timer(&store);
+
+    QPointer<MainWindow> window;
+    std::function<void(bool)> buildWindow = [&](bool fromRewards) {
+        QRect geometry;
+        bool maximized = false, fullScreen = false, maximizedBeforeFullScreen = false;
+        if (window) {
+            geometry = window->normalGeometry();   // the size to return to, not the full-screen size
+            maximized = window->isMaximized();
+            fullScreen = window->isFullScreen();
+            maximizedBeforeFullScreen = window->wasMaximizedBeforeFullScreen();
+            window->hide();
+            window->deleteLater();
+        }
+        applyTheme(app, store);
+        window = new MainWindow(&store, &timer);
+        window->setMaximizedBeforeFullScreen(maximizedBeforeFullScreen);
+        window->setAttribute(Qt::WA_DeleteOnClose);
+        // Rebuild outside the click handler, once, and only for the window that asked.
+        MainWindow* requester = window;
+        QObject::connect(window, &MainWindow::appearanceChanged, window, [&, requester] {
+            QTimer::singleShot(0, requester, [&, requester] {
+                if (window == requester)
+                    buildWindow(true);
+            });
+        });
+        if (geometry.isValid())
+            window->setGeometry(geometry);
+        if (fromRewards)
+            window->showRewards();
+        if (fullScreen)
+            window->showFullScreen();
+        else if (maximized)
+            window->showMaximized();
+        else
+            window->show();
+    };
+    buildWindow(false);
+    QTimer::singleShot(450, window, &MainWindow::showTodayReminder);
+    return app.exec();
+}

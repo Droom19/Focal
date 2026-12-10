@@ -1,0 +1,10 @@
+# Build output (recreate with build.ps1)
+build/
+dist/
+Focal.zip
+
+# Local tool logs and editor files
+aqtinstall.log
+*.user
+.vscode/
+.vs/
