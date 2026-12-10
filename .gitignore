@@ -4,8 +4,8 @@ dist/
 Focal.zip
 
 # One-off local restore script (specific to this PC)
-restore-focal.ps1
-Restaurar Focal.bat
+reinstall-focal.ps1
+Reinstalar Focal.bat
 
 # Local tool logs and editor files
 aqtinstall.log

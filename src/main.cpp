@@ -53,6 +53,12 @@ int main(int argc, char* argv[])
     // left with the factor inherited from the previous instance.
     qputenv("QT_SCALE_FACTOR", QByteArray::number(DataStore::savedInterfaceScale() / 100.0));
 
+    // Play sounds with Windows' own media engine (Media Foundation). Qt's
+    // FFmpeg engine can fail to convert audio for some output devices (e.g.
+    // USB microphones with a headphone jack) and then plays silence.
+    if (!qEnvironmentVariableIsSet("QT_MEDIA_BACKEND"))
+        qputenv("QT_MEDIA_BACKEND", "windows");
+
     QApplication app(argc, argv);
 
     // Only one Focal at a time: two copies would overwrite each other's data.

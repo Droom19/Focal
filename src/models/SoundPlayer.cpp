@@ -2,6 +2,8 @@
 
 #include <QAudioOutput>
 #include <QFileInfo>
+#include <QAudioDevice>
+#include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QUrl>
 
@@ -29,6 +31,9 @@ void SoundPlayer::playUrl(const QUrl& url, const QString& userSoundId, int volum
 {
     m_currentId = userSoundId;
     m_player->stop();
+    // Follow Windows' current default output (speakers, headphones...), even
+    // if it changed while Focal was open.
+    m_output->setDevice(QMediaDevices::defaultAudioOutput());
     m_output->setVolume(qBound(0, volume, 100) / 100.0f);
     m_player->setSource(url);
     m_player->play();
