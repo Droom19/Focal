@@ -84,6 +84,11 @@ public:
     int bestStreak() const;
     QList<const PlannerTask*> tasksOn(const QDate& day) const;
     int pendingTasksOn(const QDate& day) const;
+    // Unfinished task days, oldest first: one-off tasks overdue up to
+    // overdueDays back (a missed repeat is not "overdue"), then every task
+    // from today up to aheadDays ahead.
+    struct Occurrence { QDate day; const PlannerTask* task; };
+    QList<Occurrence> pendingOccurrences(const QDate& today, int overdueDays = 60, int aheadDays = 7) const;
     Category categoryById(const QString& id) const;   // falls back to "No category"
     static QString newId();
 

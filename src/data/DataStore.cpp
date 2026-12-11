@@ -390,6 +390,21 @@ int DataStore::pendingTasksOn(const QDate& day) const
     return n;
 }
 
+QList<DataStore::Occurrence> DataStore::pendingOccurrences(const QDate& today, int overdueDays,
+                                                           int aheadDays) const
+{
+    QList<Occurrence> result;
+    for (int offset = -overdueDays; offset <= aheadDays; ++offset) {
+        const QDate day = today.addDays(offset);
+        for (const PlannerTask* t : tasksOn(day)) {
+            if (t->isDoneOn(day) || (day < today && t->repeat != Repeat::None))
+                continue;
+            result.append({day, t});
+        }
+    }
+    return result;
+}
+
 Category DataStore::categoryById(const QString& id) const
 {
     for (const Category& c : categories)

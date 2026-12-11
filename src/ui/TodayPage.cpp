@@ -11,6 +11,7 @@
 
 #include "BannerWidget.h"
 #include "ProgressRing.h"
+#include "SegmentedControl.h"
 #include "Theme.h"
 #include "UiHelpers.h"
 #include "data/DataStore.h"
@@ -205,6 +206,16 @@ QFrame* TodayPage::listCard(const QString& title, QLabel*& counter, QVBoxLayout*
     auto* head = new QHBoxLayout;
     head->addWidget(Ui::label(title, "section"));
     head->addStretch();
+    if (scheduled) {   // Agenda: today's timeline, or everything still pending
+        m_agendaMode = new SegmentedControl;
+        m_agendaMode->addSegment(tr("Today"));
+        m_agendaMode->addSegment(tr("Pending"));
+        m_agendaMode->setCurrentIndex(0);
+        m_agendaMode->setToolTip(tr("Pending: unfinished activities, overdue and for the next 7 days"));
+        connect(m_agendaMode, &SegmentedControl::currentChanged, this, &TodayPage::refresh);
+        head->addWidget(m_agendaMode);
+        head->addSpacing(8);
+    }
     counter = Ui::label(QString(), "caption");
     head->addWidget(counter);
     // Each list has its own "Add": the Agenda one presets a time, so the new
@@ -244,81 +255,132 @@ void TodayPage::refresh()
 
     Ui::clearLayout(m_priorities);
     Ui::clearLayout(m_agenda);
-    int priorities = 0, prioritiesDone = 0, agenda = 0;
+    int priorities = 0, prioritiesDone = 0, agenda = 0, agendaDone = 0;
+    const bool pendingView = m_agendaMode->currentIndex() == 1;
 
+    // Agenda and Planner share DataStore::tasks, so every change made here
+    // (or there) shows up in both through DataStore::changed.
     for (const PlannerTask* t : m_store->tasksOn(today)) {
-        const Category cat = m_store->categoryById(t->categoryId);
         const bool done = t->isDoneOn(today);
-        const QString id = t->id;
-
-        auto* row = new Ui::ClickableRow;
-        auto* layout = new QHBoxLayout(row);
-        layout->setContentsMargins(6, 10, 6, 10);
-        layout->setSpacing(14);
-        connect(row, &Ui::ClickableRow::doubleClicked, this, [this, id] { emit editTaskRequested(id); });
-        connect(row, &QWidget::customContextMenuRequested, this, [this, row, id, today](const QPoint& pos) {
-            emit taskMenuRequested(id, today, row->mapToGlobal(pos));
-        });
-
-        QLabel* title = Ui::label(t->title);
-        title->setToolTip(t->title);
-        // Long titles may be cut when the window is narrow instead of forcing it wider.
-        title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        title->setMinimumWidth(60);
-        title->setStyleSheet(done ? QString("font-size:11pt; color:%1; text-decoration: line-through;")
-                                        .arg(Theme::TextMuted.name())
-                                  : QString("font-size:11pt;"));
-
-        if (t->time.isValid()) {   // Agenda: time slot, title, category
-            ++agenda;
-            layout->addWidget(Ui::label(timeRange(t), "timepill"));
-            layout->addWidget(title, 1);
-            if (!cat.id.isEmpty())
-                layout->addWidget(Ui::pill(cat.name, cat.color));
-            m_agenda->addWidget(row);
-            m_agenda->addWidget(Ui::divider());
-        } else {                   // Priorities: check, title, category, minutes
+        QVBoxLayout* list = nullptr;
+        if (!t->time.isValid()) {
             ++priorities;
             prioritiesDone += done;
-            auto* check = new Ui::CheckCircle(cat.color, 28);
-            check->setChecked(done);
-            connect(check, &QAbstractButton::clicked, this,
-                    [this, id, today](bool checked) { m_store->setTaskDone(id, today, checked); });
-            layout->addWidget(check);
-            layout->addWidget(title, 1);
-            if (!cat.id.isEmpty())
-                layout->addWidget(Ui::pill(cat.name, cat.color));
-            QLabel* minutes = Ui::label(t->minutes > 0 ? Ui::minutesText(t->minutes) : QString(), "muted");
-            minutes->setMinimumWidth(56);
-            minutes->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            layout->addWidget(minutes);
-            m_priorities->addWidget(row);
-            m_priorities->addWidget(Ui::divider());
+            list = m_priorities;
+        } else {
+            ++agenda;
+            agendaDone += done;
+            if (!pendingView)
+                list = m_agenda;
         }
-
-        // Visible edit / delete actions (double-click and right-click also work).
-        QPushButton* edit = Ui::iconButton(Ui::Glyph::Edit, tr("Edit task"));
-        QPushButton* remove = Ui::iconButton(Ui::Glyph::Delete, tr("Delete task"));
-        connect(edit, &QPushButton::clicked, this, [this, id] { emit editTaskRequested(id); });
-        connect(remove, &QPushButton::clicked, this, [this, id] { emit deleteTaskRequested(id); });
-        layout->addWidget(edit);
-        layout->addWidget(remove);
+        if (list) {
+            list->addWidget(taskRow(t, today));
+            list->addWidget(Ui::divider());
+        }
     }
 
     if (priorities == 0)
         m_priorities->addWidget(Ui::label(tr("No priorities for today. Add one with \"New task\"."), "muted"));
-    if (agenda == 0)
-        m_agenda->addWidget(Ui::label(tr("Nothing scheduled today. Use \"Add\" to plan something at a specific time."),
-                                      "muted"));
     m_priorities->addStretch();
-    m_agenda->addStretch();
     m_priorityCount->setText(priorities ? tr("%1 of %2 done").arg(prioritiesDone).arg(priorities) : QString());
-    m_agendaCount->setText(agenda ? tr("%1 scheduled").arg(agenda) : QString());
+
+    if (pendingView) {
+        fillPending();
+    } else {
+        if (agenda == 0)
+            m_agenda->addWidget(Ui::label(
+                tr("Nothing scheduled today. Use \"Add\" to plan something at a specific time."), "muted"));
+        m_agenda->addStretch();
+        m_agendaCount->setText(agenda ? tr("%1 of %2 done").arg(agendaDone).arg(agenda) : QString());
+    }
 
     const int minutes = m_store->focusMinutesOn(today);
     m_goalLabel->setText(tr("%1 of %2 focus minutes today").arg(minutes).arg(m_store->settings.dailyGoalMinutes));
     refreshTimer();
     refreshWeek();
+}
+
+QWidget* TodayPage::taskRow(const PlannerTask* t, const QDate& day)
+{
+    const Category cat = m_store->categoryById(t->categoryId);
+    const bool done = t->isDoneOn(day);
+    const QString id = t->id;
+
+    auto* row = new Ui::ClickableRow;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(6, 10, 6, 10);
+    layout->setSpacing(14);
+    connect(row, &Ui::ClickableRow::doubleClicked, this, [this, id] { emit editTaskRequested(id); });
+    connect(row, &QWidget::customContextMenuRequested, this, [this, row, id, day](const QPoint& pos) {
+        emit taskMenuRequested(id, day, row->mapToGlobal(pos));
+    });
+
+    auto* check = new Ui::CheckCircle(cat.color, 28);
+    check->setChecked(done);
+    check->setToolTip(done ? tr("Mark as not done") : tr("Mark as done"));
+    connect(check, &QAbstractButton::clicked, this,
+            [this, id, day](bool checked) { m_store->setTaskDone(id, day, checked); });
+    layout->addWidget(check);
+
+    if (t->time.isValid())
+        layout->addWidget(Ui::label(timeRange(t), "timepill"));
+
+    QLabel* title = Ui::label(t->title);
+    title->setToolTip(t->title);
+    // Long titles may be cut when the window is narrow instead of forcing it wider.
+    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    title->setMinimumWidth(60);
+    title->setStyleSheet(done ? QString("font-size:11pt; color:%1; text-decoration: line-through;")
+                                    .arg(Theme::TextMuted.name())
+                              : QString("font-size:11pt;"));
+    layout->addWidget(title, 1);
+    if (!cat.id.isEmpty())
+        layout->addWidget(Ui::pill(cat.name, cat.color));
+    if (!t->time.isValid()) {   // timed rows already show their duration in the time slot
+        QLabel* minutes = Ui::label(t->minutes > 0 ? Ui::minutesText(t->minutes) : QString(), "muted");
+        minutes->setMinimumWidth(56);
+        minutes->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        layout->addWidget(minutes);
+    }
+
+    // Visible edit / delete actions (double-click and right-click also work).
+    QPushButton* edit = Ui::iconButton(Ui::Glyph::Edit, tr("Edit task"));
+    QPushButton* remove = Ui::iconButton(Ui::Glyph::Delete, tr("Delete task"));
+    connect(edit, &QPushButton::clicked, this, [this, id] { emit editTaskRequested(id); });
+    connect(remove, &QPushButton::clicked, this, [this, id] { emit deleteTaskRequested(id); });
+    layout->addWidget(edit);
+    layout->addWidget(remove);
+    return row;
+}
+
+void TodayPage::fillPending()
+{
+    const QDate today = QDate::currentDate();
+    const QList<DataStore::Occurrence> pending = m_store->pendingOccurrences(today);
+    QString lastHeading;
+    for (const DataStore::Occurrence& o : pending) {
+        const QString heading = o.day < today             ? tr("Overdue")
+                              : o.day == today            ? tr("Today")
+                              : o.day == today.addDays(1) ? tr("Tomorrow")
+                                                          : Ui::longDate(o.day);
+        if (heading != lastHeading) {
+            QLabel* h = Ui::label(heading, "caption");
+            if (o.day < today)
+                h->setStyleSheet(QString("color:%1; font-weight:600;").arg(Theme::Danger.name()));
+            h->setContentsMargins(6, lastHeading.isEmpty() ? 4 : 14, 0, 2);
+            m_agenda->addWidget(h);
+            lastHeading = heading;
+        }
+        QWidget* row = taskRow(o.task, o.day);
+        if (o.day < today)   // say which day it was due
+            row->setToolTip(tr("Due %1").arg(Ui::longDate(o.day)));
+        m_agenda->addWidget(row);
+        m_agenda->addWidget(Ui::divider());
+    }
+    if (pending.isEmpty())
+        m_agenda->addWidget(Ui::label(tr("All caught up. Nothing pending for the next 7 days."), "muted"));
+    m_agenda->addStretch();
+    m_agendaCount->setText(pending.isEmpty() ? QString() : tr("%1 pending").arg(pending.size()));
 }
 
 void TodayPage::resizeEvent(QResizeEvent* event)

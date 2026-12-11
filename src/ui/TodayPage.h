@@ -8,6 +8,8 @@ class BannerWidget;
 class DataStore;
 class PomodoroTimer;
 class ProgressRing;
+class SegmentedControl;
+struct PlannerTask;
 class QFrame;
 class QLabel;
 class QPushButton;
@@ -37,6 +39,9 @@ private:
     void refreshTimer();
     void refreshWeek();
     QFrame* listCard(const QString& title, QLabel*& counter, QVBoxLayout*& list, bool scheduled);
+    // One task line: done check, time, title, category, duration, edit, delete.
+    QWidget* taskRow(const PlannerTask* t, const QDate& day);
+    void fillPending();   // Agenda's "Pending" view
 
     DataStore* m_store;
     PomodoroTimer* m_timer;
@@ -48,6 +53,7 @@ private:
     QLabel* m_agendaCount;
     QVBoxLayout* m_priorities;
     QVBoxLayout* m_agenda;
+    SegmentedControl* m_agendaMode;   // 0 = Today, 1 = Pending
     ProgressRing* m_ring;
     QPushButton* m_focusButton;
     QLabel* m_goalLabel;
