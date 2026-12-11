@@ -2,22 +2,23 @@
 
 Latest state for whoever picks up next. Overwrite this file at the end of each phase.
 
-## 2026-12-10 — end of Phase 3 (Claude Code + Codex)
-**Finished:** companion system (see PROJECT_CONTEXT "Companions").
+## 2026-12-10 — Phases 4, 5, 6 (Claude Code + Codex)
+**Backend:** Supabase project `uyjbkajsxxgizfdyxydv` (free). Schema applied by the owner from
+`supabase/migrations/20261210000000_social.sql`. Email auth on (confirmation required);
+**Discord auth still off** — owner must add the Discord Client ID + Secret in Supabase
+(Authentication → Providers → Discord) and the redirect `http://127.0.0.1:53682/callback` in
+Authentication → URL Configuration → Redirect URLs. The app checks `/auth/v1/settings` and says so.
 
-**New files:** `src/models/CompanionPack.*`, `src/ui/CompanionStage.*`, `tests/tst_companion.cpp`,
-`tools/spritecut/main.cpp` (CMake target `spritecut`, EXCLUDE_FROM_ALL).
-**Changed:** `Rewards.*` (RewardKind::Companion, dynamic catalog, 2000★ constant),
-`RewardsPage.cpp` (section, previews, coming-soon card), `MainWindow.*` (stage in sidebar,
-celebrations, goal detection), `Settings.h` (5 fields), `Dialogs.*` (Codex), `build.ps1`
-(private package), `.gitignore`.
+**New code:** `src/net/SupabaseClient.*`, `src/net/SyncService.*` (Claude), `src/ui/SocialPage.*`
+(Codex), guest mode (`DataStore::setEphemeral`, `--guest`, welcome-screen button, Settings button),
+`tools/iconexport`. Discord `ClientId` = 1580766251746066739.
 
-**Local only (never commit):** `assets/companions_local/` = 11 source sheets, `processed/<id>/`
-packs, `write-companions.ps1` (frame → animation map). `Focal-Companions.zip`.
+**Reviews:** Codex reviewed the SQL (8 fixes) and the client/sync (10 findings; fixed: refresh races
+via session generation, clear session only on invalid refresh token, OAuth attempt guard + full
+request line + exact path, stale replies after account switch, transient upload errors not settled,
+history ownership per account (`since`), tasks upsert-then-prune, ledger ids in Rewards::credited,
+newest-first ledger fetch). Not fixed: surfacing disk failures of account.bin (low risk).
 
-**Testing:** 4 suites pass (`build.ps1 -Test`). In the app (sandboxed data): Megumin in the
-sidebar, studies when Focus starts; shop lists all 11 with previews + 2000★ card.
-
-**Open:** art for the original 2000★ companion (owner to generate a sheet like the others).
-
-**Next:** Phase 4 — backend/accounts analysis and proposal; nothing paid without the owner.
+**Verified:** build + 5 test suites; REST rejects anonymous access; Groups sign-in card; guest
+session leaves the data file untouched. **Not verified live:** sign-in, groups, board, referrals
+(need a confirmed account) — T-405.

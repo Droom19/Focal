@@ -82,8 +82,19 @@ Key invariants
 - Needs the owner's Discord **Application ID** in `DiscordPresence::ClientId` (empty = the
   Settings section shows "not set up in this build"). Upload an art asset named `focal` there.
 
-## Backend
-Not started: see `BACKEND_PROPOSAL.md` (waiting for the owner's choice).
+## Backend (Supabase, since Phase 4)
+- Project `uyjbkajsxxgizfdyxydv` (free plan). Schema: `supabase/migrations/20261210000000_social.sql`
+  (applied by the owner in the SQL editor on 2026-12-10). RLS on every table + explicit grants;
+  group data, board and referrals only through SECURITY DEFINER functions.
+- `src/net/SupabaseClient`: Auth (email/password, Discord OAuth with PKCE via loopback
+  `http://127.0.0.1:53682/callback`), PostgREST, RPC. Publishable key in the source (public by
+  design). Session encrypted with DPAPI in `%APPDATA%/Focal/account.bin`; refreshed on demand.
+- `src/net/SyncService`: uploads focus sessions by id (idempotent), presence every 60 s and on
+  timer changes, shared task snapshot, daily goal, device id, applies `star_ledger` rows once
+  (ids kept in `sync-state.json` per account). Offline-first: failures just retry later.
+- `src/ui/SocialPage` ("Groups" in the sidebar, by Codex): sign in/up, Discord button, groups,
+  accountability room board, sharing toggles, referrals (copy / share on Discord / redeem).
+- Never put a secret / service_role key in the app or the repo.
 
 ## Features implemented
 Today hub (priorities, agenda with Add, focus card, week strip, banner), Pomodoro candle,

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Phases 4-6 (2026-12-10)
+### Added
+- Optional accounts on Supabase (email or Discord sign-in), "Groups" page: accountability rooms
+  with live status, today/week focus, goal %, shared tasks, weekly ranking (Monday reset), per-group
+  privacy toggles; referrals (150★ paid by the server after a friend's first real hour), share on Discord.
+- Sync: focus sessions (idempotent), presence, shared tasks, referral stars applied once.
+- Guest session (welcome screen or Settings): example data, nothing is saved, own window.
+- Discord Rich Presence is live (application ID set). PRIVACY.md and TERMS.md.
+### Removed
+- The 2000★ "Original companion" slot (owner's decision).
+
 ## Unreleased — Phase 3 (2026-12-10)
 ### Added
 - Animated companions (private build): characters in the sidebar that study during focus, sit on

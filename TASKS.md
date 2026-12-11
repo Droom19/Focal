@@ -12,8 +12,8 @@ files listed under another owner's active task without coordinating in `HANDOFF.
 | ID | Task | Suggested owner |
 |---|---|---|
 | T-307 | Art for the original 2000★ companion (owner generates the sheet; then spritecut + JSON) | Owner + Claude Code |
-| T-401 | Phase 4: owner picks a backend option in `BACKEND_PROPOSAL.md` and creates the project | Owner |
-| T-402 | Then: auth + sync client (Qt Network), groups, leaderboard, referrals (Phase 5) | Claude Code + Codex |
+| T-404 | Owner enables Discord login in Supabase (Client ID + Secret) and adds the redirect URL | Owner |
+| T-405 | Live end-to-end test with real accounts (needs a confirmed account) | Claude Code + owner |
 | T-602 | Owner creates the Discord application, gives its Application ID; set `DiscordPresence::ClientId` | Owner + Claude Code |
 | T-603 | Referral sharing via Discord (needs Phase 5 referral codes) | — |
 
@@ -39,6 +39,9 @@ files listed under another owner's active task without coordinating in `HANDOFF.
 | T-304 | Shop "Special companions", 2000★ original slot, configurable prices | Claude Code |
 | T-305 | Companion settings in the Settings dialog | Codex |
 | T-306 | Cross-review of Phase 3 (9 findings, all fixed) | Codex |
-| T-400 | Backend proposal written (`BACKEND_PROPOSAL.md`) | Claude Code |
+| T-400 | Backend proposal written (`BACKEND_PROPOSAL.md`); owner chose Supabase free | Claude Code |
+| T-401 | Supabase schema + RLS + functions (Codex review: 8 fixes), applied by the owner | Claude Code / Codex |
+| T-402 | SupabaseClient (auth, Discord PKCE, REST) + SyncService | Claude Code |
+| T-501 | Groups page: account, rooms, board, sharing, referrals | Codex |
 | T-600 | Discord Rich Presence client + privacy settings + tests | Claude Code |
 | T-601 | Discord section in Settings | Codex |
