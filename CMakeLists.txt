@@ -26,6 +26,9 @@ set(SOURCES
     src/models/CompanionPack.h    src/models/CompanionPack.cpp
     src/models/DiscordPresence.h  src/models/DiscordPresence.cpp
 
+    src/net/SupabaseClient.h      src/net/SupabaseClient.cpp
+    src/net/SyncService.h         src/net/SyncService.cpp
+
     src/data/DataStore.h          src/data/DataStore.cpp
     src/data/DemoData.h           src/data/DemoData.cpp
 
@@ -47,6 +50,7 @@ set(SOURCES
     src/ui/PlannerPage.h          src/ui/PlannerPage.cpp
     src/ui/CalculatorPage.h       src/ui/CalculatorPage.cpp
     src/ui/CompanionStage.h       src/ui/CompanionStage.cpp
+    src/ui/SocialPage.h           src/ui/SocialPage.cpp
     src/ui/MonthGrid.h            src/ui/MonthGrid.cpp
     src/ui/Dialogs.h              src/ui/Dialogs.cpp
     src/ui/RewardsPage.h          src/ui/RewardsPage.cpp
@@ -71,13 +75,18 @@ qt_add_executable(Focal WIN32
 )
 
 target_include_directories(Focal PRIVATE src)
-target_link_libraries(Focal PRIVATE Qt6::Widgets Qt6::Multimedia Qt6::Network)
+target_link_libraries(Focal PRIVATE Qt6::Widgets Qt6::Multimedia Qt6::Network crypt32)
 
 # ---- Developer tools (never packaged) ----------------------------------------
 # spritecut: cleans and normalizes companion sprite sheets (see tools/spritecut).
 qt_add_executable(spritecut tools/spritecut/main.cpp)
 target_link_libraries(spritecut PRIVATE Qt6::Gui)
 set_target_properties(spritecut PROPERTIES EXCLUDE_FROM_ALL ON)
+# iconexport: saves the app icon as a PNG (Discord application, store pages).
+qt_add_executable(iconexport tools/iconexport/main.cpp src/Theme.cpp src/ui/UiHelpers.cpp)
+target_include_directories(iconexport PRIVATE src)
+target_link_libraries(iconexport PRIVATE Qt6::Widgets)
+set_target_properties(iconexport PROPERTIES EXCLUDE_FROM_ALL ON)
 
 # ---- Tests (ctest)---------------------------------------------------------
 option(FOCAL_BUILD_TESTS "Build the Focal unit tests" ON)

@@ -11,7 +11,7 @@
 
 // Set this to the Application ID from https://discord.com/developers/applications
 // (not a secret: every Rich Presence app ships it).
-const char* const DiscordPresence::ClientId = "";
+const char* const DiscordPresence::ClientId = "1580766251746066739";
 
 namespace {
 enum Opcode { Handshake = 0, Frame = 1, Close = 2 };
