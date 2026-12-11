@@ -112,7 +112,7 @@ PlannerPage::PlannerPage(DataStore* store, QWidget* parent) : QWidget(parent), m
     // Clicking a gray day of the next/previous month selects it without flipping
     // the grid, so a double-click lands on the same day it started on.
     connect(m_grid, &MonthGrid::dateClicked, this, [this](const QDate& d) { selectDate(d, false); });
-    connect(m_grid, &MonthGrid::dateDoubleClicked, this, &PlannerPage::addTask);
+    connect(m_grid, &MonthGrid::dateDoubleClicked, this, [this](const QDate& d) { addTask(d); });
     connect(m_grid, &MonthGrid::taskDoubleClicked, this, &PlannerPage::editTask);
     connect(m_grid, &MonthGrid::taskMenuRequested, this, &PlannerPage::showTaskMenu);
     connect(m_store, &DataStore::changed, this, [this] { refreshDay(); refreshLegend(); });
@@ -224,11 +224,12 @@ void PlannerPage::refreshDay()
     m_dayTasks->addStretch();
 }
 
-void PlannerPage::addTask(const QDate& date)
+void PlannerPage::addTask(const QDate& date, const QTime& time)
 {
     PlannerTask t;
     t.id = DataStore::newId();
     t.date = date.isValid() ? date : QDate::currentDate();
+    t.time = time;   // a valid time pre-checks "At a specific time"
     if (!m_store->categories.isEmpty())
         t.categoryId = m_store->categories.first().id;
 

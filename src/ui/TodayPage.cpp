@@ -49,7 +49,7 @@ TodayPage::TodayPage(DataStore* store, PomodoroTimer* timer, QWidget* parent)
         QPushButton* b = Ui::button(tr("New task"), "primary");
         b->setIcon(Ui::glyphIcon(Ui::Glyph::Add, Theme::OnAccent));
         b->setMinimumHeight(42);
-        connect(b, &QPushButton::clicked, this, &TodayPage::newTaskRequested);
+        connect(b, &QPushButton::clicked, this, [this] { emit newTaskRequested(false); });
         return b;
     };
 
@@ -96,8 +96,8 @@ TodayPage::TodayPage(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     // ---- Left: priorities + agenda ---------------------------------------------------
     auto* left = new QVBoxLayout;
     left->setSpacing(Theme::Gap);
-    left->addWidget(listCard(tr("Priorities"), m_priorityCount, m_priorities), 1);
-    left->addWidget(listCard(tr("Agenda"), m_agendaCount, m_agenda), 1);
+    left->addWidget(listCard(tr("Priorities"), m_priorityCount, m_priorities, false), 1);
+    left->addWidget(listCard(tr("Agenda"), m_agendaCount, m_agenda, true), 1);
     body->addLayout(left, 1);
 
     // ---- Right: focus card + week calendar ------------------------------------------
@@ -198,7 +198,7 @@ TodayPage::TodayPage(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     refresh();
 }
 
-QFrame* TodayPage::listCard(const QString& title, QLabel*& counter, QVBoxLayout*& list)
+QFrame* TodayPage::listCard(const QString& title, QLabel*& counter, QVBoxLayout*& list, bool scheduled)
 {
     QFrame* card = Ui::card();
     QVBoxLayout* col = padded(card);
@@ -207,6 +207,14 @@ QFrame* TodayPage::listCard(const QString& title, QLabel*& counter, QVBoxLayout*
     head->addStretch();
     counter = Ui::label(QString(), "caption");
     head->addWidget(counter);
+    // Each list has its own "Add": the Agenda one presets a time, so the new
+    // task shows up right here (untimed tasks go to Priorities).
+    QPushButton* add = Ui::button(tr("Add"), "ghost");
+    add->setIcon(Ui::glyphIcon(Ui::Glyph::Add, Theme::PrimaryDark));
+    add->setToolTip(scheduled ? tr("Add something at a specific time today")
+                              : tr("Add a task for today"));
+    connect(add, &QPushButton::clicked, this, [this, scheduled] { emit newTaskRequested(scheduled); });
+    head->addWidget(add);
     col->addLayout(head);
     col->addWidget(Ui::divider());
 
@@ -300,7 +308,8 @@ void TodayPage::refresh()
     if (priorities == 0)
         m_priorities->addWidget(Ui::label(tr("No priorities for today. Add one with \"New task\"."), "muted"));
     if (agenda == 0)
-        m_agenda->addWidget(Ui::label(tr("No scheduled events today. Give a task a time to see it here."), "muted"));
+        m_agenda->addWidget(Ui::label(tr("Nothing scheduled today. Use \"Add\" to plan something at a specific time."),
+                                      "muted"));
     m_priorities->addStretch();
     m_agenda->addStretch();
     m_priorityCount->setText(priorities ? tr("%1 of %2 done").arg(prioritiesDone).arg(priorities) : QString());

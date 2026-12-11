@@ -21,7 +21,7 @@ public:
     TodayPage(DataStore* store, PomodoroTimer* timer, QWidget* parent = nullptr);
 
 signals:
-    void newTaskRequested();
+    void newTaskRequested(bool scheduled);   // scheduled: preset a time (Agenda)
     void editTaskRequested(const QString& taskId);
     void deleteTaskRequested(const QString& taskId);
     void editProfileRequested();   // banner buttons open "Edit profile"
@@ -36,7 +36,7 @@ private:
     void refresh();
     void refreshTimer();
     void refreshWeek();
-    QFrame* listCard(const QString& title, QLabel*& counter, QVBoxLayout*& list);
+    QFrame* listCard(const QString& title, QLabel*& counter, QVBoxLayout*& list, bool scheduled);
 
     DataStore* m_store;
     PomodoroTimer* m_timer;

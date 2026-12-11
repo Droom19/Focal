@@ -19,7 +19,7 @@ public:
 
     // showItsMonth: also flip the calendar to that date's month.
     void selectDate(const QDate& date, bool showItsMonth = true);
-    void addTask(const QDate& date);
+    void addTask(const QDate& date, const QTime& time = QTime());
 
     // Task actions, also used by the Today page.
     void editTask(const QString& id);

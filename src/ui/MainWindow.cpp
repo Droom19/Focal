@@ -263,7 +263,11 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     connect(m_userBar, &QPushButton::clicked, this, &MainWindow::showProfilePopup);
     connect(today, &TodayPage::editProfileRequested, this, &MainWindow::editProfile);
     connect(rewards, &RewardsPage::appearanceChanged, this, &MainWindow::appearanceChanged);
-    connect(today, &TodayPage::newTaskRequested, this, [this] { m_planner->addTask(QDate::currentDate()); });
+    connect(today, &TodayPage::newTaskRequested, this, [this](bool scheduled) {
+        // Agenda items get the next full hour as a starting time (editable in the form).
+        const QTime nextHour((QTime::currentTime().hour() + 1) % 24, 0);
+        m_planner->addTask(QDate::currentDate(), scheduled ? nextHour : QTime());
+    });
     connect(today, &TodayPage::editTaskRequested, m_planner, &PlannerPage::editTask);
     connect(today, &TodayPage::deleteTaskRequested, m_planner, &PlannerPage::deleteTask);
     connect(today, &TodayPage::taskMenuRequested, m_planner, &PlannerPage::showTaskMenu);
