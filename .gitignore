@@ -7,6 +7,9 @@ Focal.zip
 reinstall-focal.ps1
 Reinstalar Focal.bat
 
+# Third-party character sprites: local prototyping only, never committed or shipped (DECISIONS D-005)
+assets/companions_local/
+
 # Local tool logs and editor files
 aqtinstall.log
 *.user

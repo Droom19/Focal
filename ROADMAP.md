@@ -18,9 +18,13 @@ Phases run in order; each ends with build + tests + docs update (`HANDOFF.md`, `
 the remaining work is UX: inline complete/edit/delete in Agenda rows, a pending-list view, duration
 shown in the row. Calculator: hand-written recursive-descent parser (no script engine / eval).
 
-**Phase 3.** Sheets received in chat (11 characters) are previews, not files in the repo. Observed:
-white (not transparent) backgrounds, frames of uneven size and spacing, props (desks, laptops,
-pillows) baked into some frames, irregular row counts. Plan: offline tool that keys out the
+**Phase 3.** Source sheets: `assets/companions_local/*.png` (11 characters, git-ignored, from the
+owner's `Focal_Chibi_Sprites.zip`). Measured on arrival (2026-12-10): all RGBA, 1536x1024 or
+1448x1086. Background is not cleanly transparent: zero_two has **no** fully transparent pixel
+(background alpha ~45-89, worst case), and rem (8 % transparent / 65 % semi), hatsune_miku,
+rimuru_tempest, megumin and tatsumaki have large semi-transparent haze. guts, doomguy,
+caitlyn, kurisu_makise and mai_sakurajima are the cleanest. Also: frames of uneven size and
+spacing, props (desks, laptops, pillows) baked into some frames, irregular row counts. Plan: offline tool that keys out the
 background, cuts frames by connected components, normalizes to a fixed cell with a foot anchor,
 writes `atlas.png` + `animations.json`. Load one character at a time. Existing `RoamingPet` lane
 logic is reused; drawing becomes sprite-based.

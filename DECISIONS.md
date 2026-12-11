@@ -19,7 +19,8 @@ and earns stars. Rationale: the candle is gamification, not a requirement for pr
 **D-005 — Third-party characters are prototype-only (proposed, 2026-12-10).** The repo and
 release are public. Sprites of existing anime/game characters stay out of git (local, ignored
 folder) and out of `Focal.zip` until licensing is resolved; shipped companions must be
-original. Awaiting the owner's confirmation.
+original. Applied: the owner's sheets live in `assets/companions_local/` (git-ignored);
+`build.ps1 -Package` must never copy that folder.
 
 **D-006 — No backend services contracted without the owner's approval.** Phase 4 starts with
 a written proposal (options, costs, free tiers).
