@@ -29,6 +29,7 @@
 #include "StudyPage.h"
 #include "Theme.h"
 #include "CalculatorPage.h"
+#include "SocialPage.h"
 #include "CompanionStage.h"
 #include "models/CompanionPack.h"
 #include "TodayPage.h"
@@ -37,7 +38,7 @@
 #include "models/PomodoroTimer.h"
 
 namespace {
-enum Page { TodayIndex, StudyIndex, HabitsIndex, PlannerIndex, CalculatorIndex, RewardsIndex };
+enum Page { TodayIndex, StudyIndex, HabitsIndex, PlannerIndex, CalculatorIndex, GroupsIndex, RewardsIndex };
 
 QPushButton* navButton(const QString& text, ushort glyph)
 {
@@ -50,7 +51,8 @@ QPushButton* navButton(const QString& text, ushort glyph)
 }
 } // namespace
 
-MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
+MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, SupabaseClient* account, SyncService* sync,
+                       QWidget* parent)
     : QMainWindow(parent), m_store(store), m_timer(timer)
 {
     setWindowTitle("Focal");
@@ -178,6 +180,12 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     m_stars = Ui::button(QString(), "stars");
     m_stars->setToolTip(tr("Your stars. Spend them in Rewards."));
     side->addWidget(m_stars, 0, Qt::AlignLeft);
+    if (store->ephemeral()) {   // make it obvious that this try-out won't be kept
+        QLabel* guestBadge = Ui::pill(tr("Guest session · nothing is saved"), Theme::Accent);
+        guestBadge->setToolTip(tr("Example data. Close Focal and everything here is gone."));
+        side->addSpacing(6);
+        side->addWidget(guestBadge, 0, Qt::AlignLeft);
+    }
     side->addSpacing(18);
 
     m_nav = new QButtonGroup(this);
@@ -187,6 +195,7 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
         {tr("Habits && Deep Work"), Ui::Glyph::Habits},   // "&&" shows a literal "&"
         {tr("Planner"), Ui::Glyph::Calendar},
         {tr("Calculator"), Ui::Glyph::Calculator},
+        {tr("Groups"), Ui::Glyph::People},
         {tr("Rewards"), Ui::Glyph::Star},
     };
     for (int i = 0; i < items.size(); ++i) {
@@ -260,6 +269,7 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     m_pages->addWidget(scrollable(new HabitsPage(store)));
     m_pages->addWidget(scrollable(m_planner));
     m_pages->addWidget(scrollable(m_calculator));
+    m_pages->addWidget(scrollable(new SocialPage(store, account, sync)));
     m_pages->addWidget(scrollable(rewards));
     // With a pet, reserve a free lane under the pages for it to walk in.
     auto* pageArea = new QWidget;

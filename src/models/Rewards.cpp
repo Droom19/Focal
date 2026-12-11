@@ -23,13 +23,9 @@ const QList<RewardItem>& rewardCatalog()
         {"pet.bear", RewardKind::Pet, "Honey", "A cozy bear for long study days.", 500},
         {"pet.bunny", RewardKind::Pet, "Clover", "A cheerful bunny full of energy.", 500},
     };
-    // Animated companions installed on this PC. Their price comes from each
-    // pack; the original premium companion always costs 2000.
-    for (const CompanionPack& pack : CompanionPack::installed()) {
-        const bool original = pack.shopId() == OriginalCompanionId;
-        list.append({pack.shopId(), RewardKind::Companion, pack.name, pack.description,
-                     original ? OriginalCompanionPrice : pack.price});
-    }
+    // Animated companions installed on this PC; each pack sets its own price.
+    for (const CompanionPack& pack : CompanionPack::installed())
+        list.append({pack.shopId(), RewardKind::Companion, pack.name, pack.description, pack.price});
     return list;
     }();
     return items;

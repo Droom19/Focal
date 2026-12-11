@@ -23,7 +23,7 @@ constexpr ushort Home = 0xE80F, Study = 0xE7BE, Habits = 0xE930, Calendar = 0xE7
                  Play = 0xE768, Pause = 0xE769, Reset = 0xE72C, Skip = 0xE893,
                  Left = 0xE76B, Right = 0xE76C, Import = 0xE8B5, Repeat = 0xE8EE,
                  Clock = 0xE823, Stopwatch = 0xE916, Check = 0xE73E, Back = 0xE72B,
-                 Copy = 0xE8C8, Star = 0xE734, Calculator = 0xE8EF;
+                 Copy = 0xE8C8, Star = 0xE734, Calculator = 0xE8EF, People = 0xE716;
 }
 
 QFrame* card(QWidget* parent = nullptr);                 // rounded panel with soft shadow

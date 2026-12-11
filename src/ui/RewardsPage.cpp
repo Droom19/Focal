@@ -200,31 +200,6 @@ QWidget* RewardsPage::section(const QString& title, const QString& subtitle, Rew
             grid->addWidget(tile(item), i / m_columns, i % m_columns);
             ++i;
         }
-    // The original premium companion is announced even before its art is installed.
-    if (kind == RewardKind::Companion && !findReward(OriginalCompanionId)) {
-        auto* soon = new QFrame;
-        soon->setObjectName("RewardTile");
-        soon->setStyleSheet(QString("#RewardTile{background:%1; border-radius:12px; border:2px dashed %2;}")
-                                .arg(Theme::Input.name(), Theme::Accent.name()));
-        soon->setMinimumWidth(TileWidth);
-        auto* c = new QVBoxLayout(soon);
-        c->setContentsMargins(12, 12, 12, 12);
-        QLabel* star = Ui::label("★");
-        star->setAlignment(Qt::AlignCenter);
-        star->setStyleSheet(QString("font-size:40pt; color:%1;").arg(Theme::Accent.name()));
-        c->addWidget(star, 1);
-        QLabel* name = Ui::label(tr("Original companion"));
-        name->setStyleSheet("font-weight:600; font-size:11pt;");
-        name->setAlignment(Qt::AlignCenter);
-        c->addWidget(name);
-        QLabel* desc = Ui::label(tr("A premium productivity buddy made just for Focal. Coming soon · %1 ★")
-                                     .arg(OriginalCompanionPrice), "caption");
-        desc->setWordWrap(true);
-        desc->setAlignment(Qt::AlignCenter);
-        c->addWidget(desc);
-        grid->addWidget(soon, i / m_columns, i % m_columns);
-        ++i;
-    }
     if (i == 0)
         col->addWidget(Ui::label(tr("Nothing here yet."), "muted"));
     for (int c = 0; c < m_columns; ++c)

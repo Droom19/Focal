@@ -49,6 +49,10 @@ class OnboardingDialog : public FocalDialog {
     Q_OBJECT
 public:
     explicit OnboardingDialog(DataStore* store, QWidget* parent = nullptr);
+    bool guestRequested() const { return m_guest; }   // "Try as a guest" was chosen
+
+private:
+    bool m_guest = false;
 };
 
 // Profile, Pomodoro, sound, appearance, companion, Discord, and data settings.

@@ -1,5 +1,7 @@
 #include "Dialogs.h"
 
+#include <QCoreApplication>
+#include <QProcess>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -158,7 +160,14 @@ OnboardingDialog::OnboardingDialog(DataStore* store, QWidget* parent)
     body()->addWidget(Ui::label(tr("Tip: 50 minutes is two Pomodoros. You can change it later in Settings."),
                                 "caption"));
 
-    QPushButton* ok = addButtons(tr("Get started"), false);
+    // A one-time try-out on example data (e.g. to show Focal to a teacher).
+    QPushButton* tryIt = Ui::button(tr("Try as a guest"), "ghost");
+    tryIt->setToolTip(tr("Explore Focal with example data. Nothing is saved."));
+    connect(tryIt, &QPushButton::clicked, this, [this] {
+        m_guest = true;
+        accept();
+    });
+    QPushButton* ok = addButtons(tr("Get started"), false, tryIt);
     connect(ok, &QPushButton::clicked, this, [=] {
         store->settings.userName = name->text().trimmed();
         store->settings.dailyGoalMinutes = goal->value();
@@ -399,6 +408,16 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
     dataRow->addWidget(erase);
     dataRow->addStretch();
     content->addLayout(dataRow);
+    // Opens a separate Focal on example data that saves nothing; this one and
+    // your data stay exactly as they are.
+    QPushButton* guestSession = Ui::button(tr("Open a guest session"), "ghost");
+    guestSession->setToolTip(tr("For showing Focal to someone: example data, nothing is saved, "
+                                "your data isn't touched."));
+    guestSession->setEnabled(!store->ephemeral());
+    connect(guestSession, &QPushButton::clicked, this, [] {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--guest"});
+    });
+    content->addWidget(guestSession, 0, Qt::AlignLeft);
     QLabel* path = Ui::label(tr("Saved automatically to %1").arg(store->filePath()), "caption");
     path->setWordWrap(true);
     path->setTextInteractionFlags(Qt::TextSelectableByMouse);

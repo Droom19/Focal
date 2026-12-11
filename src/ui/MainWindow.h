@@ -13,6 +13,8 @@ class QButtonGroup;
 class QPushButton;
 class QStackedWidget;
 class CalculatorPage;
+class SupabaseClient;
+class SyncService;
 class CompanionStage;
 class StudyPage;
 
@@ -22,7 +24,8 @@ class StudyPage;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent = nullptr);
+    MainWindow(DataStore* store, PomodoroTimer* timer, SupabaseClient* account, SyncService* sync,
+               QWidget* parent = nullptr);
 
     void showTodayReminder();   // "You have N things today", if any
     void showRewards();

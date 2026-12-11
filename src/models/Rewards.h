@@ -14,10 +14,6 @@ constexpr int StarsPerAction = 25;
 // Companion: an animated character pack (see CompanionPack), only listed when installed.
 enum class RewardKind { Icon, Palette, Pet, Companion };
 
-// The premium original companion of the "Special companions" shop section.
-const QString OriginalCompanionId = QStringLiteral("companion.original");
-constexpr int OriginalCompanionPrice = 2000;
-
 // One item of the shop catalog. Items with price 0 are the free defaults.
 struct RewardItem {
     QString id;

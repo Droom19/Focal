@@ -13,7 +13,10 @@
 
 #include "Theme.h"
 #include "data/DataStore.h"
+#include "data/DemoData.h"
 #include "models/DiscordPresence.h"
+#include "net/SupabaseClient.h"
+#include "net/SyncService.h"
 #include "models/PomodoroTimer.h"
 #include "ui/Dialogs.h"
 #include "ui/MainWindow.h"
@@ -66,17 +69,32 @@ int main(int argc, char* argv[])
     // After an "interface size" restart, wait for the old copy to close.
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dataDir);
+    // A guest session ("--guest", or chosen on the welcome screen) is a one-time
+    // try-out on example data: it never reads or writes the user's files, so it
+    // may also run next to a normal Focal.
+    bool guest = app.arguments().contains("--guest");
     QLockFile instanceLock(dataDir + "/focal.lock");
     const bool restarted = app.arguments().contains("--restarted");
-    if (!instanceLock.tryLock(restarted ? 10000 : 300)) {
+    if (!guest && !instanceLock.tryLock(restarted ? 10000 : 300)) {
         QMessageBox::information(nullptr, "Focal", QObject::tr("Focal is already open."));
         return 0;
     }
 
+    DataStore store;
+    auto startGuest = [&store] {
+        store.setEphemeral(true);   // from here on nothing is written
+        DemoData::fill(store);      // something to look at, in memory only
+        store.settings.userName = QObject::tr("Guest");
+        store.settings.onboarded = true;
+        store.rewards.stars = 3000;
+        store.rewards.unlockAll();  // every shop item can be tried
+    };
+
     // Load saved data. Demo data is only written for a brand-new user; an
     // existing file that can't be read is never overwritten.
-    DataStore store;
-    DataStore::LoadResult loaded = store.load();
+    DataStore::LoadResult loaded = guest ? DataStore::LoadResult::Loaded : store.load();
+    if (guest)
+        startGuest();
     // The user's file exists but can't be read right now (another program has
     // it open): never start on sample data in its place; let the user retry.
     while (loaded == DataStore::LoadResult::Unreadable) {
@@ -116,8 +134,14 @@ int main(int argc, char* argv[])
     if (!store.settings.onboarded) {
         OnboardingDialog onboarding(&store);
         onboarding.exec();
-        store.settings.onboarded = true;   // don't ask again even if closed
-        store.commit();
+        if (onboarding.guestRequested()) {   // "Try as a guest": nothing will be saved
+            guest = true;
+            startGuest();
+            applyTheme(app, store);
+        } else {
+            store.settings.onboarded = true;   // don't ask again even if closed
+            store.commit();
+        }
     }
 
     // The timer lives outside the window so a running Pomodoro survives
@@ -125,6 +149,9 @@ int main(int argc, char* argv[])
     PomodoroTimer timer(&store);
     // Optional Discord status; idle unless enabled in Settings and Discord is running.
     DiscordPresence discord(&store, &timer);
+    // Optional account (groups, leaderboard, referrals); Focal works fully without it.
+    SupabaseClient account(guest);
+    SyncService sync(&store, &timer, &account);
 
     QPointer<MainWindow> window;
     std::function<void(bool)> buildWindow = [&](bool fromRewards) {
@@ -139,8 +166,10 @@ int main(int argc, char* argv[])
             window->deleteLater();
         }
         applyTheme(app, store);
-        window = new MainWindow(&store, &timer);
+        window = new MainWindow(&store, &timer, &account, &sync);
         window->setMaximizedBeforeFullScreen(maximizedBeforeFullScreen);
+        if (guest)
+            window->setWindowTitle(QObject::tr("Focal — Guest session (nothing is saved)"));
         window->setAttribute(Qt::WA_DeleteOnClose);
         // Rebuild outside the click handler, once, and only for the window that asked.
         MainWindow* requester = window;
@@ -165,5 +194,6 @@ int main(int argc, char* argv[])
     QTimer::singleShot(450, window, &MainWindow::showTodayReminder);
     const int code = app.exec();
     timer.recordProgressOnQuit();   // closing Focal ends the focus block; its time counts
+    sync.goOffline();
     return code;
 }

@@ -42,6 +42,10 @@ public:
     // parentFolder; returns that folder, or an empty string on failure.
     QString exportBackup(const QString& parentFolder) const;
     bool savingDisabled() const { return m_saveDisabled; }
+    // Guest session: a one-time try-out. Saving "succeeds" but writes nothing,
+    // so the real data file (if any) is never touched.
+    void setEphemeral(bool on) { m_ephemeral = on; }
+    bool ephemeral() const { return m_ephemeral; }
     int revision() const { return m_revision; }   // grows with every edit that is saved
     bool commit();                 // save() + emit changed(); returns whether the save worked
     QString filePath() const;
@@ -124,6 +128,7 @@ signals:
 
 private:
     bool m_saveDisabled = false;   // protects a file we couldn't read
+    bool m_ephemeral = false;      // guest session: never writes
     bool m_unsaved = false;        // the last save failed
     int m_revision = 0;
     QTimer m_retry;

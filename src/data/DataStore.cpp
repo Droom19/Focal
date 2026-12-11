@@ -121,6 +121,10 @@ bool DataStore::save(bool notifyOnFailure)
     // retries (notifyOnFailure = false) re-save the same revision.
     if (notifyOnFailure)
         ++m_revision;
+    if (m_ephemeral) {   // guest session: everything stays in memory, nothing is written
+        m_unsaved = false;
+        return true;
+    }
     if (m_saveDisabled) {   // protecting an unreadable file: changes stay pending
         m_unsaved = true;
         if (notifyOnFailure)
