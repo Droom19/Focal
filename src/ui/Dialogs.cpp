@@ -418,7 +418,8 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
         QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--guest"});
     });
     content->addWidget(guestSession, 0, Qt::AlignLeft);
-    QLabel* path = Ui::label(tr("Saved automatically to %1").arg(store->filePath()), "caption");
+    QLabel* path = Ui::label(tr("Focal %1 · saved automatically to %2")
+                                 .arg(QCoreApplication::applicationVersion(), store->filePath()), "caption");
     path->setWordWrap(true);
     path->setTextInteractionFlags(Qt::TextSelectableByMouse);
     content->addWidget(path);

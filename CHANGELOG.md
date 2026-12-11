@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Phases 4-6 (2026-12-10)
+## 1.1.0 — 2026-12-10
 ### Added
 - Optional accounts on Supabase (email or Discord sign-in), "Groups" page: accountability rooms
   with live status, today/week focus, goal %, shared tasks, weekly ranking (Monday reset), per-group
@@ -8,10 +8,12 @@
 - Sync: focus sessions (idempotent), presence, shared tasks, referral stars applied once.
 - Guest session (welcome screen or Settings): example data, nothing is saved, own window.
 - Discord Rich Presence is live (application ID set). PRIVACY.md and TERMS.md.
+- Weekly log per group: past weeks, podium, "Most locked in", weeks won.
+- Version shown in Settings.
 ### Removed
 - The 2000★ "Original companion" slot (owner's decision).
 
-## Unreleased — Phase 3 (2026-12-10)
+### Phase 3
 ### Added
 - Animated companions (private build): characters in the sidebar that study during focus, sit on
   breaks, nap when you're away, celebrate completed tasks and candles, do their special move when
@@ -26,7 +28,7 @@
 - Calculator: digits in light slate, operators in slate, √ next to the operators (owner's request).
 - The animal pets section is now called "Pets".
 
-## Unreleased — Phase 2 (2026-12-10)
+### Phase 2
 ### Added
 - Agenda: done check on every row, "Today / Pending" switch. Pending shows overdue one-off
   tasks and everything unfinished for the next 7 days, grouped by day.
@@ -37,7 +39,7 @@
 ### Changed
 - Priorities and Agenda rows share one layout.
 
-## Unreleased — Phase 0 + 1 (2026-12-10)
+### Phases 0 + 1
 ### Fixed
 - Focus time is no longer lost when a focus block ends before the candle burns down. Skip,
   Reset and closing Focal now record the real focused time (pauses excluded); blocks under

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Focal VERSION 1.0.0 LANGUAGES CXX)
+project(Focal VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -75,6 +75,7 @@ qt_add_executable(Focal WIN32
 )
 
 target_include_directories(Focal PRIVATE src)
+target_compile_definitions(Focal PRIVATE FOCAL_VERSION="${PROJECT_VERSION}")
 target_link_libraries(Focal PRIVATE Qt6::Widgets Qt6::Multimedia Qt6::Network crypt32)
 
 # ---- Developer tools (never packaged) ----------------------------------------

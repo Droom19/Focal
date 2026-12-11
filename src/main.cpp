@@ -50,6 +50,7 @@ static void applyTheme(QApplication& app, const DataStore& store)
 int main(int argc, char* argv[])
 {
     QApplication::setApplicationName("Focal");   // data goes to %APPDATA%\Focal
+    QApplication::setApplicationVersion(FOCAL_VERSION);   // from CMake's project(VERSION)
 
     // "Interface size" (Settings) must be applied before QApplication exists:
     // Qt then lays out and draws everything at that scale, so nothing blurs.
