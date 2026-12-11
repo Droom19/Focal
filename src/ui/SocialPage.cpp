@@ -266,6 +266,16 @@ QWidget* SocialPage::buildRoom()
     connect(m_board, &QTableWidget::cellActivated, this, &SocialPage::showTasks);
     col->addWidget(plainLabel(tr("Weekly ranking resets every Monday. Paused time never counts."), "caption"));
 
+    // Log of finished weeks: who was the most locked in, and titles won.
+    col->addWidget(Ui::divider());
+    col->addWidget(Ui::label(tr("Past weeks"), "section"));
+    m_champions = plainLabel({}, "muted");
+    m_champions->setTextFormat(Qt::RichText);
+    col->addWidget(m_champions);
+    m_weeks = new QVBoxLayout;
+    m_weeks->setSpacing(6);
+    col->addLayout(m_weeks);
+
     col->addWidget(Ui::divider());
     col->addWidget(Ui::label(tr("My sharing in this group"), "section"));
     m_sharingMessage = messageLabel();
@@ -584,6 +594,88 @@ void SocialPage::refreshBoard()
             renderBoard(members);
             message(m_boardMessage, members.isEmpty() ? tr("No members to show.") : QString());
         }));
+    if (m_historyRoom != room)   // past weeks don't change during the week: load once per room
+        refreshHistory();
+}
+
+void SocialPage::refreshHistory()
+{
+    const quint64 room = m_roomVersion;
+    m_historyRoom = room;
+    m_client->rpc("group_week_history", {{"g", m_groupId}, {"how_many", 12}},
+        guarded([this, room](bool ok, const QJsonValue& data, const QString& error) {
+            if (room != m_roomVersion)
+                return;
+            if (!ok) {
+                m_historyRoom = ~quint64(0);   // try again next refresh
+                m_champions->setText(QString("<span style='color:%1'>%2</span>")
+                                         .arg(Theme::Danger.name(), error.toHtmlEscaped()));
+                return;
+            }
+            renderHistory(data.toArray());
+        }));
+}
+
+void SocialPage::renderHistory(const QJsonArray& rows)
+{
+    Ui::clearLayout(m_weeks);
+    // rows: newest week first, places 1..n inside each week.
+    QMap<QString, int> titles;               // member name -> weeks won
+    QList<QPair<QDate, QList<QJsonObject>>> weeks;
+    for (const QJsonValue& v : rows) {
+        const QJsonObject r = v.toObject();
+        const QDate week = QDate::fromString(r["week_start"].toString(), Qt::ISODate);
+        if (weeks.isEmpty() || weeks.last().first != week)
+            weeks.append({week, {}});
+        weeks.last().second.append(r);
+        if (r["place"].toInt() == 1)
+            ++titles[r["username"].toString()];
+    }
+    if (weeks.isEmpty()) {
+        m_champions->setText(tr("No finished weeks yet. The first champion is crowned next Monday."));
+        return;
+    }
+
+    // Title count, most first.
+    QList<QPair<QString, int>> ranking;
+    for (auto it = titles.cbegin(); it != titles.cend(); ++it)
+        ranking.append({it.key(), it.value()});
+    std::sort(ranking.begin(), ranking.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    QStringList parts;
+    for (const auto& [name, won] : ranking)
+        parts << QString("<b>%1</b> %2").arg(name.toHtmlEscaped(), won == 1 ? tr("1 week") : tr("%1 weeks").arg(won));
+    m_champions->setText(tr("🏆 Weeks won: %1").arg(parts.join(" · ")));
+
+    const QStringList medals = {"🥇", "🥈", "🥉"};
+    const QLocale english(QLocale::English);
+    for (const auto& [week, places] : weeks) {
+        auto* row = new QFrame;
+        row->setObjectName("WeekRow");
+        row->setStyleSheet(QString("#WeekRow{background:%1; border-radius:10px;}").arg(Theme::Input.name()));
+        auto* line = new QVBoxLayout(row);
+        line->setContentsMargins(12, 8, 12, 8);
+        line->setSpacing(2);
+        const QString range = english.toString(week, "MMM d") + " – " + english.toString(week.addDays(6), "MMM d");
+        line->addWidget(Ui::label(tr("Week of %1").arg(range), "caption"));
+        const QJsonObject best = places.first();
+        auto* winner = new QLabel(tr("%1 Most locked in: <b>%2</b> · %3")
+                                      .arg(medals[0], best["username"].toString().toHtmlEscaped(),
+                                           Ui::minutesText(best["week_seconds"].toInt() / 60)));
+        winner->setTextFormat(Qt::RichText);
+        line->addWidget(winner);
+        QStringList rest;
+        for (int i = 1; i < places.size() && i < 3; ++i)   // 2nd and 3rd (ties share a medal)
+            rest << QString("%1 %2 · %3").arg(medals[qBound(1, places[i]["place"].toInt(), 3) - 1],
+                                              places[i]["username"].toString().toHtmlEscaped(),
+                                              Ui::minutesText(places[i]["week_seconds"].toInt() / 60));
+        if (!rest.isEmpty()) {
+            auto* podium = new QLabel(rest.join("&nbsp;&nbsp;&nbsp;"));
+            podium->setTextFormat(Qt::RichText);
+            podium->setStyleSheet(QString("color:%1;").arg(Theme::TextMuted.name()));
+            line->addWidget(podium);
+        }
+        m_weeks->addWidget(row);
+    }
 }
 
 void SocialPage::renderBoard(const QJsonArray& members)

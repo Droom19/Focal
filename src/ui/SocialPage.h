@@ -15,6 +15,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QTableWidget;
+class QVBoxLayout;
 
 class SocialPage : public QWidget {
 public:
@@ -35,6 +36,8 @@ private:
     void refresh();
     void selectGroup();
     void refreshBoard();
+    void refreshHistory();                       // finished weeks (loaded once per room)
+    void renderHistory(const QJsonArray& rows);
     void refreshSharing();
     void renderBoard(const QJsonArray& members);
     void showTasks(int row);
@@ -76,6 +79,9 @@ private:
     QLabel* m_boardMessage;
     QLabel* m_sharingMessage;
     QTableWidget* m_board;
+    QLabel* m_champions;        // "Weeks won" titles
+    QVBoxLayout* m_weeks;       // one row per finished week
+    quint64 m_historyRoom = ~quint64(0);   // room whose history is shown (none yet)
     QWidget* m_sharing;
     std::array<QCheckBox*, 4> m_shareOptions;
     QLabel* m_referralCode;
