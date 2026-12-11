@@ -13,6 +13,7 @@
 
 #include "Theme.h"
 #include "data/DataStore.h"
+#include "models/DiscordPresence.h"
 #include "models/PomodoroTimer.h"
 #include "ui/Dialogs.h"
 #include "ui/MainWindow.h"
@@ -122,6 +123,8 @@ int main(int argc, char* argv[])
     // The timer lives outside the window so a running Pomodoro survives
     // the window being rebuilt after a palette/icon/pet change.
     PomodoroTimer timer(&store);
+    // Optional Discord status; idle unless enabled in Settings and Discord is running.
+    DiscordPresence discord(&store, &timer);
 
     QPointer<MainWindow> window;
     std::function<void(bool)> buildWindow = [&](bool fromRewards) {

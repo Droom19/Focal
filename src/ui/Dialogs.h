@@ -51,7 +51,7 @@ public:
     explicit OnboardingDialog(DataStore* store, QWidget* parent = nullptr);
 };
 
-// Pomodoro durations, daily goal, sound, name, and data reset buttons.
+// Profile, Pomodoro, sound, appearance, companion, Discord, and data settings.
 class SettingsDialog : public FocalDialog {
     Q_OBJECT
 public:

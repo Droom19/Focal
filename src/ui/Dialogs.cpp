@@ -29,6 +29,7 @@
 #include "UiHelpers.h"
 #include "data/DataStore.h"
 #include "data/DemoData.h"
+#include "models/DiscordPresence.h"
 #include "models/SoundPlayer.h"
 #include "SegmentedControl.h"
 
@@ -275,6 +276,62 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
     sizeHint->setWordWrap(true);
     form->addRow(QString(), sizeHint);
 
+    form->addRow(Ui::label(QString()));
+    form->addRow(Ui::label(tr("COMPANION"), "caption"));
+    form->addRow(Ui::label(tr("Choose your companion in Rewards."), "caption"));
+    auto* companionVisible = new QCheckBox(tr("Show my companion"));
+    companionVisible->setChecked(s.companionVisible);
+    form->addRow(companionVisible);
+    auto* companionSize = new QComboBox;
+    companionSize->addItem(tr("Small"), 80);
+    companionSize->addItem(tr("Medium"), 100);
+    companionSize->addItem(tr("Large"), 130);
+    companionSize->addItem(tr("Extra large"), 160);
+    int nearest = 0;
+    for (int i = 1; i < companionSize->count(); ++i) {
+        if (qAbs(companionSize->itemData(i).toInt() - s.companionSize)
+            < qAbs(companionSize->itemData(nearest).toInt() - s.companionSize))
+            nearest = i;
+    }
+    companionSize->setCurrentIndex(nearest);
+    form->addRow(tr("Size"), companionSize);
+    auto* companionMovement = new QCheckBox(tr("Let it walk around"));
+    companionMovement->setChecked(s.companionMovement);
+    form->addRow(companionMovement);
+    auto* companionActivity = new QComboBox;
+    companionActivity->addItems({tr("Calm"), tr("Normal"), tr("Lively")});
+    companionActivity->setCurrentIndex(s.companionIntensity);
+    form->addRow(tr("Activity"), companionActivity);
+    auto* reduceMotion = new QCheckBox(tr("Reduce motion (still poses, no effects)"));
+    reduceMotion->setChecked(s.reduceMotion);
+    form->addRow(reduceMotion);
+
+    form->addRow(Ui::label(QString()));
+    form->addRow(Ui::label(tr("DISCORD"), "caption"));
+    const bool discordAvailable = DiscordPresence::available();
+    auto* discordPresence = new QCheckBox(tr("Show my activity on Discord"));
+    discordPresence->setChecked(s.discordPresence);
+    discordPresence->setEnabled(discordAvailable);
+    form->addRow(discordPresence);
+    auto* discordShowTimer = new QCheckBox(tr("Show the session timer"));
+    discordShowTimer->setChecked(s.discordShowTimer);
+    form->addRow(discordShowTimer);
+    auto* discordShowNames = new QCheckBox(tr("Show what I'm working on (task and session names)"));
+    discordShowNames->setChecked(s.discordShowNames);
+    form->addRow(discordShowNames);
+    auto* discordHint = Ui::label(discordAvailable
+        ? tr("Needs the Discord desktop app. Focal works the same without it.")
+        : tr("Discord status isn't set up in this build yet."), "caption");
+    discordHint->setWordWrap(true);
+    form->addRow(discordHint);
+
+    auto updateDiscordOptions = [discordAvailable, discordShowTimer, discordShowNames](bool checked) {
+        discordShowTimer->setEnabled(discordAvailable && checked);
+        discordShowNames->setEnabled(discordAvailable && checked);
+    };
+    updateDiscordOptions(discordPresence->isChecked());
+    connect(discordPresence, &QCheckBox::toggled, this, updateDiscordOptions);
+
     auto updateRemove = [soundCombo, removeSound] {
         removeSound->setEnabled(soundCombo->currentData().toString().startsWith("file:"));
     };
@@ -382,6 +439,14 @@ SettingsDialog::SettingsDialog(DataStore* store, QWidget* parent)
         st.alarmDevice = deviceCombo->currentData().toString();
         st.uiMode = mode->currentIndex() == 1 ? "groovy" : "minimal";
         st.interfaceScale = sizeCombo->currentData().toInt();
+        st.companionVisible = companionVisible->isChecked();
+        st.companionSize = companionSize->currentData().toInt();
+        st.companionMovement = companionMovement->isChecked();
+        st.companionIntensity = companionActivity->currentIndex();
+        st.reduceMotion = reduceMotion->isChecked();
+        st.discordPresence = discordPresence->isChecked();
+        st.discordShowTimer = discordShowTimer->isChecked();
+        st.discordShowNames = discordShowNames->isChecked();
         if (!store->save()) {   // not saved: undo right away and keep the dialog open
             st = before;
             store->restoreUnsavedState(wasUnsaved);
