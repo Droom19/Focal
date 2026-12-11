@@ -216,14 +216,18 @@ void SyncService::pushPresence()
     if (!m_client->signedIn())
         return;
     QString state = "online";
-    if (m_timer->state() == PomodoroTimer::State::Running)
+    const auto now = QDateTime::currentDateTimeUtc();
+    QJsonValue endsAt(QJsonValue::Null);
+    if (m_timer->state() == PomodoroTimer::State::Running) {
         state = m_timer->stage() == PomodoroTimer::Stage::Focus ? "focusing" : "break";
-    else if (m_store->activeDeepWork)
+        endsAt = isoUtc(now.addMSecs(m_timer->remainingMs()));
+    } else if (m_store->activeDeepWork) {
         state = "studying";
+    }
     m_lastState = state;
     m_client->post("presence",
                    QJsonObject{{"user_id", m_client->userId()}, {"state", state},
-                               {"updated_at", isoUtc(QDateTime::currentDateTime())}},
+                               {"updated_at", isoUtc(now)}, {"ends_at", endsAt}},
                    [](bool, const QJsonValue&, const QString&) {}, "resolution=merge-duplicates");
 }
 
@@ -303,6 +307,7 @@ void SyncService::goOffline()
     QEventLoop wait;
     m_client->post("presence",
                    QJsonObject{{"user_id", m_client->userId()}, {"state", "offline"},
+                               {"ends_at", QJsonValue::Null},
                                {"updated_at", isoUtc(QDateTime::currentDateTime())}},
                    [&wait](bool, const QJsonValue&, const QString&) { wait.quit(); },
                    "resolution=merge-duplicates");

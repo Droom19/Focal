@@ -269,7 +269,9 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, SupabaseClient* a
     m_pages->addWidget(scrollable(new HabitsPage(store)));
     m_pages->addWidget(scrollable(m_planner));
     m_pages->addWidget(scrollable(m_calculator));
-    m_pages->addWidget(scrollable(new SocialPage(store, account, sync)));
+    auto* social = new SocialPage(store, account, sync, m_timer);
+    connect(social, &SocialPage::editTaskRequested, m_planner, &PlannerPage::editTask);
+    m_pages->addWidget(social);
     m_pages->addWidget(scrollable(rewards));
     // With a pet, reserve a free lane under the pages for it to walk in.
     auto* pageArea = new QWidget;

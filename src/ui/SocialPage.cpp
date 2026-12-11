@@ -1,13 +1,13 @@
 #include "SocialPage.h"
 
+#include <algorithm>
 #include <utility>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDesktopServices>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QFrame>
 #include <QGuiApplication>
 #include <QGridLayout>
@@ -17,7 +17,6 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QLocale>
 #include <QMessageBox>
 #include <QPointer>
@@ -31,6 +30,8 @@
 
 #include "Theme.h"
 #include "UiHelpers.h"
+#include "data/DataStore.h"
+#include "models/PomodoroTimer.h"
 #include "net/SyncService.h"
 
 namespace {
@@ -44,7 +45,7 @@ QVBoxLayout* cardLayout(QWidget* card)
     auto* col = new QVBoxLayout(card);
     const int padding = Theme::CardPadding;
     col->setContentsMargins(padding, padding, padding, padding);
-    col->setSpacing(10);
+    col->setSpacing(Theme::Gap / 2);
     return col;
 }
 
@@ -81,10 +82,35 @@ QJsonObject firstRow(const QJsonValue& data)
     return rows.isEmpty() ? data.toObject() : rows.first().toObject();
 }
 
+QColor memberColor(const QJsonObject& member)
+{
+    return Theme::Swatches.at(qHash(member["user_id"].toString(), 0) % Theme::Swatches.size());
+}
+
+QLabel* initialsAvatar(const QJsonObject& member, int size, bool outlined = false)
+{
+    const QString name = member["username"].toString(QObject::tr("Member"));
+    const auto words = name.simplified().split(' ', Qt::SkipEmptyParts);
+    QString initials = words.isEmpty() ? QStringLiteral("?") : words.first().left(1);
+    if (words.size() > 1)
+        initials += words.last().left(1);
+    auto* avatar = plainLabel(initials.toUpper(), nullptr);
+    avatar->setToolTip(name);
+    avatar->setAlignment(Qt::AlignCenter);
+    avatar->setFixedSize(size, size);
+    avatar->setStyleSheet(QString("background:%1; color:%2; border-radius:%3px;"
+                                  "border:%4px solid %5; font-weight:700;")
+        .arg(Theme::mix(Theme::Surface, memberColor(member), 0.34).name(), Theme::Text.name())
+        .arg(size / 2).arg(outlined ? 2 : 0).arg(Theme::Surface.name()));
+    return avatar;
+}
+
 } // namespace
 
-SocialPage::SocialPage(DataStore*, SupabaseClient* client, SyncService* sync, QWidget* parent)
-    : QWidget(parent), m_client(client), m_sync(sync)
+SocialPage::SocialPage(DataStore* store, SupabaseClient* client, SyncService* sync,
+                       PomodoroTimer* timer, QWidget* parent)
+    : QWidget(parent), m_store(store), m_client(client), m_sync(sync), m_timer(timer),
+      m_preview(store->ephemeral() && qgetenv("FOCAL_DEV_GROUPS_PREVIEW") == "1")
 {
     auto* root = new QVBoxLayout(this);
     const int padding = Theme::PagePadding;
@@ -98,12 +124,18 @@ SocialPage::SocialPage(DataStore*, SupabaseClient* client, SyncService* sync, QW
 
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setAlignment(Qt::AlignHCenter);
     auto* content = new QWidget;
+    content->setMaximumWidth(1700);
     auto* col = new QVBoxLayout(content);
     col->setContentsMargins(0, 0, 10, 10);
     col->setSpacing(Theme::Gap);
-    col->addWidget(buildAccount());
+    if (!m_preview)
+        col->addWidget(buildAccount());
     col->addWidget(buildGroups());
+    m_room = buildRoom();
+    col->addWidget(m_room);
     col->addWidget(buildReferrals());
     col->addStretch();
     scroll->setWidget(content);
@@ -112,6 +144,20 @@ SocialPage::SocialPage(DataStore*, SupabaseClient* client, SyncService* sync, QW
 
     m_boardTimer.setInterval(60000);
     connect(&m_boardTimer, &QTimer::timeout, this, &SocialPage::refreshBoard);
+    m_countdownTimer.setInterval(1000);
+    connect(&m_countdownTimer, &QTimer::timeout, this, &SocialPage::updateCountdowns);
+    connect(m_timer, &PomodoroTimer::ticked, this, &SocialPage::updateFocus);
+    connect(m_timer, &PomodoroTimer::stateChanged, this, &SocialPage::updateFocus);
+    connect(m_store, &DataStore::changed, this, [this] {
+        if (isVisible() && !m_groupId.isEmpty())
+            renderTasks();
+    }, Qt::QueuedConnection);
+    updateFocus();
+    if (m_preview) {
+        m_signInPage->hide();
+        loadPreview();
+        return;
+    }
     connect(m_client, &SupabaseClient::sessionChanged, this, &SocialPage::sessionChanged);
     connect(m_sync, &SyncService::synced, this, &SocialPage::refresh);
     sessionChanged();
@@ -220,8 +266,8 @@ QWidget* SocialPage::buildGroups()
     col->addWidget(m_groupActions);
     m_groupMessage = messageLabel();
     col->addWidget(m_groupMessage);
-    m_room = buildRoom();
-    col->addWidget(m_room);
+    create->setDisabled(m_preview);
+    join->setDisabled(m_preview);
 
     connect(m_groups, &QComboBox::currentIndexChanged, this, &SocialPage::selectGroup);
     connect(create, &QPushButton::clicked, this, [this] { promptGroup(true); });
@@ -234,66 +280,153 @@ QWidget* SocialPage::buildRoom()
     auto* room = new QWidget;
     auto* col = new QVBoxLayout(room);
     col->setContentsMargins(0, 0, 0, 0);
-    col->setSpacing(10);
-    col->addWidget(Ui::divider());
-    col->addWidget(Ui::label(tr("Accountability room"), "section"));
-    auto* invite = new QHBoxLayout;
-    invite->addWidget(Ui::label(tr("Invite code"), "caption"));
-    m_inviteCode = plainLabel({}, nullptr);
-    invite->addWidget(m_inviteCode);
-    auto* copy = Ui::button(tr("Copy"), "ghost");
-    invite->addWidget(copy);
-    invite->addStretch();
-    col->addLayout(invite);
-    col->addWidget(Ui::label(tr("Share this code with friends"), "caption"));
-    connect(copy, &QPushButton::clicked, this, [this] { copyText(m_inviteCode->text()); });
-
+    col->setSpacing(Theme::Gap);
     m_boardMessage = messageLabel();
     col->addWidget(m_boardMessage);
-    m_board = new QTableWidget(0, 7);
-    m_board->setHorizontalHeaderLabels({tr("#"), tr("Member"), tr("Status"), tr("Today"),
-                                        tr("This week"), tr("Goal"), tr("Tasks done today")});
+
+    m_roomTop = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_roomTop->setSpacing(Theme::Gap);
+    col->addLayout(m_roomTop);
+    auto* people = Ui::card();
+    auto* peopleCol = cardLayout(people);
+    auto* peopleTitle = new QHBoxLayout;
+    peopleTitle->addWidget(Ui::label(tr("Participants"), "section"), 1);
+    m_participantCount = Ui::pill({}, Theme::Primary);
+    peopleTitle->addWidget(m_participantCount);
+    peopleCol->addLayout(peopleTitle);
+    m_participants = new QVBoxLayout;
+    peopleCol->addLayout(m_participants);
+    peopleCol->addStretch();
+
+    auto* hero = Ui::card();
+    auto* heroCol = cardLayout(hero);
+    heroCol->addStretch();
+    m_roomName = plainLabel({}, "title");
+    m_roomName->setAlignment(Qt::AlignCenter);
+    m_roomName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    heroCol->addWidget(m_roomName);
+    m_presentCount = plainLabel({}, "muted");
+    m_presentCount->setAlignment(Qt::AlignCenter);
+    heroCol->addWidget(m_presentCount);
+    auto* avatarRow = new QHBoxLayout;
+    avatarRow->addStretch();
+    m_presentAvatars = new QHBoxLayout;
+    m_presentAvatars->setSpacing(0);
+    avatarRow->addLayout(m_presentAvatars);
+    avatarRow->addStretch();
+    heroCol->addLayout(avatarRow);
+    heroCol->addStretch();
+    heroCol->addWidget(plainLabel(tr("Share this code to invite friends"), "caption"));
+    auto* invite = new QHBoxLayout;
+    m_inviteCode = new QLineEdit;
+    m_inviteCode->setReadOnly(true);
+    m_inviteCode->setAccessibleName(tr("Invite code"));
+    invite->addWidget(m_inviteCode, 1);
+    auto* copy = Ui::button(tr("Copy"), "primary");
+    invite->addWidget(copy);
+    auto* leave = Ui::iconButton(0xE8AC, tr("Leave group"));
+    leave->setProperty("kind", "danger");
+    leave->setIcon(Ui::glyphIcon(0xE8AC, Theme::Danger, 18, false));
+    leave->setDisabled(m_preview);
+    invite->addWidget(leave);
+    heroCol->addLayout(invite);
+    connect(copy, &QPushButton::clicked, this, [this] { copyText(m_inviteCode->text()); });
+    connect(leave, &QPushButton::clicked, this, &SocialPage::leaveGroup);
+
+    auto* focus = Ui::card();
+    auto* focusCol = cardLayout(focus);
+    focusCol->addWidget(Ui::label(tr("Your focus"), "section"));
+    focusCol->addStretch();
+    m_focusTime = Ui::label({});
+    m_focusTime->setStyleSheet(QString("font-size:%1pt; font-weight:700; color:%2;")
+                                   .arg(Theme::TimerSize).arg(Theme::Text.name()));
+    m_focusTime->setAlignment(Qt::AlignCenter);
+    focusCol->addWidget(m_focusTime);
+    m_focusStage = plainLabel({}, "muted");
+    m_focusStage->setAlignment(Qt::AlignCenter);
+    focusCol->addWidget(m_focusStage);
+    auto* controls = new QHBoxLayout;
+    m_startPause = Ui::button({}, "primary");
+    auto* reset = Ui::button(tr("Reset"), "secondary");
+    auto* skip = Ui::button(tr("Skip"), "ghost");
+    controls->addStretch();
+    controls->addWidget(m_startPause);
+    controls->addWidget(reset);
+    controls->addWidget(skip);
+    controls->addStretch();
+    focusCol->addLayout(controls);
+    focusCol->addStretch();
+    m_focusingCount = plainLabel({}, "caption");
+    m_focusingCount->setAlignment(Qt::AlignCenter);
+    focusCol->addWidget(m_focusingCount);
+    connect(m_startPause, &QPushButton::clicked, m_timer, &PomodoroTimer::startOrPause);
+    connect(reset, &QPushButton::clicked, m_timer, &PomodoroTimer::reset);
+    connect(skip, &QPushButton::clicked, m_timer, &PomodoroTimer::skip);
+    m_roomTop->addWidget(people, 1);
+    m_roomTop->addWidget(hero, 1);
+    m_roomTop->addWidget(focus, 1);
+
+    col->addWidget(Ui::label(tr("Tasks"), "section"));
+    m_taskMessage = messageLabel();
+    col->addWidget(m_taskMessage);
+    m_taskGrid = new QGridLayout;
+    m_taskGrid->setSpacing(Theme::Gap);
+    col->addLayout(m_taskGrid);
+
+    m_roomBottom = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_roomBottom->setSpacing(Theme::Gap);
+    col->addLayout(m_roomBottom);
+
+    auto* ranking = Ui::card();
+    auto* rankingCol = cardLayout(ranking);
+    rankingCol->addWidget(Ui::label(tr("This week ranking"), "section"));
+    m_board = new QTableWidget(0, 4);
+    m_board->setHorizontalHeaderLabels({tr("#"), tr("Member"), tr("Week time"), tr("Goal %")});
     m_board->verticalHeader()->hide();
     m_board->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_board->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_board->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_board->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_board->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_board->setSelectionMode(QAbstractItemView::NoSelection);
+    m_board->setAlternatingRowColors(true);
     m_board->setShowGrid(false);
-    m_board->setMinimumHeight(170);
-    col->addWidget(m_board);
-    connect(m_board, &QTableWidget::cellClicked, this, &SocialPage::showTasks);
-    connect(m_board, &QTableWidget::cellActivated, this, &SocialPage::showTasks);
-    col->addWidget(plainLabel(tr("Weekly ranking resets every Monday. Paused time never counts."), "caption"));
+    m_board->setMinimumHeight(195);
+    rankingCol->addWidget(m_board);
+    rankingCol->addWidget(plainLabel(tr("Weekly ranking resets every Monday. Paused time never counts."), "caption"));
+    m_roomBottom->addWidget(ranking, 2);
 
-    // Log of finished weeks: who was the most locked in, and titles won.
-    col->addWidget(Ui::divider());
-    col->addWidget(Ui::label(tr("Past weeks"), "section"));
+    auto* history = Ui::card();
+    auto* historyCol = cardLayout(history);
+    historyCol->addWidget(Ui::label(tr("Past weeks"), "section"));
     m_champions = plainLabel({}, "muted");
     m_champions->setTextFormat(Qt::RichText);
-    col->addWidget(m_champions);
+    historyCol->addWidget(m_champions);
     m_weeks = new QVBoxLayout;
     m_weeks->setSpacing(6);
-    col->addLayout(m_weeks);
+    historyCol->addLayout(m_weeks);
+    historyCol->addStretch();
+    m_roomBottom->addWidget(history, 2);
 
-    col->addWidget(Ui::divider());
-    col->addWidget(Ui::label(tr("My sharing in this group"), "section"));
+    m_sharing = Ui::card();
+    auto* sharingCol = cardLayout(m_sharing);
+    sharingCol->addWidget(plainLabel(tr("My sharing in this group"), "section"));
     m_sharingMessage = messageLabel();
-    col->addWidget(m_sharingMessage);
-    m_sharing = new QWidget;
-    auto* grid = new QGridLayout(m_sharing);
-    grid->setContentsMargins(0, 0, 0, 0);
+    sharingCol->addWidget(m_sharingMessage);
     const std::array<QString, 4> labels = {tr("Share stats"), tr("Share tasks"),
                                            tr("Share status"), tr("Join weekly ranking")};
     for (int i = 0; i < 4; ++i) {
         auto* option = new QCheckBox(labels[i]);
         m_shareOptions[i] = option;
-        grid->addWidget(option, i / 2, i % 2);
+        sharingCol->addWidget(option);
         connect(option, &QCheckBox::clicked, this, [this, option, i](bool checked) {
+            if (m_preview)
+                return;
             setGroupBusy(true);
             message(m_sharingMessage);
+            const quint64 room = m_roomVersion;
             m_client->patch(membershipPath(), {{SharingKeys[i], checked}},
-                guarded([this, option, checked](bool ok, const QJsonValue&, const QString& error) {
+                guarded([this, room, option, checked](bool ok, const QJsonValue&, const QString& error) {
+                    if (room != m_roomVersion)
+                        return;
                     setGroupBusy(false);
                     if (!ok) {
                         option->setChecked(!checked);
@@ -303,10 +436,8 @@ QWidget* SocialPage::buildRoom()
                 }));
         });
     }
-    col->addWidget(m_sharing);
-    auto* leave = Ui::button(tr("Leave group"), "ghost");
-    col->addWidget(leave, 0, Qt::AlignRight);
-    connect(leave, &QPushButton::clicked, this, &SocialPage::leaveGroup);
+    sharingCol->addStretch();
+    m_roomBottom->addWidget(m_sharing, 1);
     return room;
 }
 
@@ -329,6 +460,7 @@ QWidget* SocialPage::buildReferrals()
     share->addStretch();
     col->addWidget(m_referralActions);
     connect(copy, &QPushButton::clicked, this, [this] { copyText(m_referralCode->text()); });
+    discord->setDisabled(m_preview);
     connect(discord, &QPushButton::clicked, this, [this] {
         copyText(tr("Join me on Focal! Use my code %1: https://github.com/Droom19/Focal/releases/latest")
                      .arg(m_referralCode->text()));
@@ -342,6 +474,8 @@ QWidget* SocialPage::buildReferrals()
     m_friendCode->setPlaceholderText(tr("Have a friend's code?"));
     m_friendCode->setAccessibleName(tr("Friend's referral code"));
     m_redeem = Ui::button(tr("Redeem"), "secondary");
+    m_redeem->setDisabled(m_preview);
+    m_friendCode->setDisabled(m_preview);
     redeem->addWidget(m_friendCode, 1);
     redeem->addWidget(m_redeem);
     col->addLayout(redeem);
@@ -439,6 +573,13 @@ void SocialPage::sessionChanged()
 void SocialPage::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    reflowRoom();
+    updateFocus();
+    if (!m_groupId.isEmpty()) {
+        renderTasks();
+        updateCountdowns();
+        m_countdownTimer.start();
+    }
     if (m_client->signedIn()) {
         m_boardTimer.start();
         refreshBoard();
@@ -448,6 +589,7 @@ void SocialPage::showEvent(QShowEvent* event)
 void SocialPage::hideEvent(QHideEvent* event)
 {
     m_boardTimer.stop();
+    m_countdownTimer.stop();
     QWidget::hideEvent(event);
 }
 
@@ -534,17 +676,31 @@ void SocialPage::selectGroup()
     if (m_groupId != group) {
         m_groupId = group;
         ++m_roomVersion;
-        m_tasksBusy = false;
-        m_board->setRowCount(0);
+        m_sharedTasks = {};
+        m_taskSharers.clear();
+        m_tasksLoaded = false;
+        renderBoard({});
+        renderTasks(true);
+        Ui::clearLayout(m_weeks);
+        m_champions->clear();
         message(m_boardMessage);
+        message(m_taskMessage);
         message(m_sharingMessage);
         for (auto* option : m_shareOptions)
             option->setChecked(false);
     }
     m_room->setVisible(!group.isEmpty());
-    if (group.isEmpty())
+    if (group.isEmpty()) {
+        m_countdownTimer.stop();
         return;
+    }
+    if (isVisible() && !m_countdownTimer.isActive())
+        m_countdownTimer.start();
+    m_roomName->setText(m_groups->currentText());
     m_inviteCode->setText(m_groups->currentData(Qt::UserRole + 1).toString());
+    reflowRoom();
+    if (m_preview)
+        return;
     refreshBoard();
     refreshSharing();
 }
@@ -577,7 +733,7 @@ void SocialPage::refreshSharing()
 
 void SocialPage::refreshBoard()
 {
-    if (m_groupId.isEmpty() || !m_client->signedIn())
+    if (m_preview || m_groupId.isEmpty() || !m_client->signedIn())
         return;
     const quint64 room = m_roomVersion;
     const quint64 request = ++m_boardRequest;
@@ -586,13 +742,19 @@ void SocialPage::refreshBoard()
             if (room != m_roomVersion || request != m_boardRequest)
                 return;
             if (!ok) {
-                m_board->setRowCount(0);
+                m_sharedTasks = {};
+                m_taskSharers.clear();
+                m_tasksLoaded = false;
+                renderBoard({});
+                renderTasks(true);
                 message(m_boardMessage, error, true);
                 return;
             }
             const auto members = data.toArray();
             renderBoard(members);
+            renderTasks(true);
             message(m_boardMessage, members.isEmpty() ? tr("No members to show.") : QString());
+            refreshTasks(room, request);
         }));
     if (m_historyRoom != room)   // past weeks don't change during the week: load once per room
         refreshHistory();
@@ -678,119 +840,395 @@ void SocialPage::renderHistory(const QJsonArray& rows)
     }
 }
 
+QString SocialPage::ownId() const
+{
+    return m_preview ? QStringLiteral("preview-guest") : m_client->userId();
+}
+
 void SocialPage::renderBoard(const QJsonArray& members)
 {
-    const QString hidden = tr("Hidden");
-    const auto number = [&hidden](const QJsonValue& value) {
-        return value.isDouble() ? QString::number(value.toInt()) : hidden;
-    };
-    const auto duration = [&hidden](const QJsonValue& value) {
-        return value.isDouble() ? Ui::minutesText(value.toInt() / 60) : hidden;
-    };
-    const QString me = m_client->userId();
+    m_members = members;
+    m_countdowns.clear();
+    Ui::clearLayout(m_participants);
+    Ui::clearLayout(m_presentAvatars);
+    m_participantCount->setText(QString::number(members.size()));
     m_board->setRowCount(0);
     m_board->setRowCount(members.size());
+    const QString me = ownId();
+    QList<QJsonObject> present;
+    int focusing = 0;
+
     for (int row = 0; row < members.size(); ++row) {
         const QJsonObject member = members.at(row).toObject();
-        const QString id = member.value("user_id").toString();
-        const auto item = [this, row, own = id == me](int column, const QString& text) {
-            auto* cell = new QTableWidgetItem(text);
+        const bool own = member["user_id"].toString() == me;
+        const QString username = member["username"].toString(tr("Member"));
+        const QString name = own ? tr("%1 (you)").arg(username) : username;
+        const QString state = member["state"].toString();
+        if (!state.isEmpty() && state != "offline")
+            present.append(member);
+        focusing += state == "focusing";
+
+        auto* line = new QHBoxLayout;
+        line->addWidget(initialsAvatar(member, 32));
+        const bool owner = member["is_owner"].toBool();
+        auto* memberName = plainLabel(owner ? tr("%1 \U0001F451").arg(name) : name, nullptr);
+        memberName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        if (owner) {
+            memberName->setToolTip(tr("Group owner"));
+            memberName->setAccessibleName(tr("%1, group owner").arg(name));
+        }
+        line->addWidget(memberName, 1);
+        if (state == "focusing" || state == "break") {
+            const bool busy = state == "focusing";
+            const QString prefix = busy ? tr("\U0001F525 Focus") : tr("Break");
+            auto* badge = Ui::pill(prefix, busy ? Theme::Accent : Theme::Swatches.at(1));
+            const auto end = QDateTime::fromString(member["ends_at"].toString(), Qt::ISODate);
+            line->addWidget(badge);
+            if (end.isValid())
+                m_countdowns.append({badge, prefix, end});
+        } else if (state == "studying") {
+            line->addWidget(Ui::pill(tr("Deep work"), Theme::Primary));
+        } else if (state == "online") {
+            auto* dot = Ui::colorDot(Theme::presenceColor(0));
+            dot->setToolTip(tr("Online"));
+            dot->setAccessibleName(tr("Online"));
+            line->addWidget(dot);
+        } else if (state == "offline") {
+            line->addWidget(Ui::label(tr("Offline"), "caption"));
+        }
+        m_participants->addLayout(line);
+
+        const QString dash = QStringLiteral("—");
+        const QJsonValue rank = member["rank"];
+        const QJsonValue week = member["week_seconds"];
+        const QJsonValue goal = member["goal_percent"];
+        const QStringList values = {
+            rank.isDouble() ? QString::number(rank.toInt()) : dash,
+            name,
+            week.isDouble() ? Ui::minutesText(week.toInt() / 60) : dash,
+            goal.isDouble() ? tr("%1%").arg(goal.toInt()) : dash
+        };
+        for (int column = 0; column < values.size(); ++column) {
+            auto* cell = new QTableWidgetItem(values[column]);
             if (own)
                 cell->setBackground(Theme::PrimarySoft);
+            if (column != 1)
+                cell->setTextAlignment(Qt::AlignCenter);
             m_board->setItem(row, column, cell);
-            return cell;
-        };
-        item(0, member.value("competes").toBool(true) ? number(member.value("rank"))
-                                                      : tr("Not competing"));
-        const QString name = member.value("username").toString(hidden);
-        item(1, name)->setData(Qt::UserRole, id);
+        }
+    }
 
-        const QString state = member.value("state").toString();
-        QString status = hidden;
-        QColor color;
-        if (state == "focusing") {
-            status = tr("Focusing");
-            color = Theme::Accent;
-        } else if (state == "studying") {
-            status = tr("Studying");
-            color = Theme::Primary;
-        } else if (state == "break") {
-            status = tr("Break");
-            color = Theme::Swatches.at(1).lighter(125);
-        } else if (state == "online") {
-            status = tr("Online");
-            color = Theme::Swatches.at(1).darker(120);
-        } else if (state == "offline") {
-            status = tr("Offline");
-            color = Theme::TextMuted;
+    m_presentCount->setText(present.size() == 1 ? tr("1 person here now")
+                                                : tr("%1 people here now").arg(present.size()));
+    m_focusingCount->setText(tr("%1 focusing now in this group").arg(focusing));
+    if (!present.isEmpty()) {
+        constexpr int size = 34;
+        constexpr int step = 25;
+        const int shown = qMin(7, int(present.size()));
+        auto* stack = new QWidget;
+        const bool overflow = shown < present.size();
+        stack->setFixedSize(size + step * (shown - 1 + overflow), size);
+        for (int i = 0; i < shown; ++i) {
+            auto* avatar = initialsAvatar(present[i], size, true);
+            avatar->setParent(stack);
+            avatar->move(i * step, 0);
         }
-        auto* statusCell = item(2, status);
-        if (color.isValid())
-            statusCell->setIcon(Ui::dotIcon(color, 9));
-        item(3, duration(member.value("today_seconds")));
-        item(4, duration(member.value("week_seconds")));
-        const QJsonValue goal = member.value("goal_percent");
-        if (goal.isDouble()) {
-            const QString percentText = tr("%1%").arg(goal.toInt());
-            auto* cell = item(5, {});
-            cell->setData(Qt::AccessibleTextRole, percentText);
-            cell->setSizeHint(QSize(74, 26));
-            auto* goalWidget = new QWidget;
-            goalWidget->setAttribute(Qt::WA_TransparentForMouseEvents);
-            auto* goalRow = new QHBoxLayout(goalWidget);
-            goalRow->setContentsMargins(4, 0, 4, 0);
-            goalRow->setSpacing(4);
-            auto* percent = Ui::label(percentText, "caption");
-            goalRow->addWidget(percent);
-            auto* bar = new QProgressBar;
-            bar->setRange(0, 100);
-            bar->setValue(goal.toInt());
-            bar->setTextVisible(false);
-            goalRow->addWidget(bar, 1, Qt::AlignVCenter);
-            m_board->setCellWidget(row, 5, goalWidget);
-        } else {
-            item(5, hidden);
+        if (overflow) {
+            auto* extra = initialsAvatar(QJsonObject{}, size, true);
+            extra->setText(tr("+%1").arg(present.size() - shown));
+            extra->setToolTip(tr("%1 more people").arg(present.size() - shown));
+            extra->setParent(stack);
+            extra->move(shown * step, 0);
         }
-        item(6, number(member.value("tasks_done_today")));
+        m_presentAvatars->addWidget(stack);
+    }
+    updateCountdowns();
+}
+
+void SocialPage::updateCountdowns()
+{
+    const auto now = QDateTime::currentDateTimeUtc();
+    for (const auto& countdown : m_countdowns) {
+        const qint64 seconds = qMax<qint64>(0, (now.msecsTo(countdown.end) + 999) / 1000);
+        countdown.label->setText(QString("%1 %2:%3").arg(countdown.prefix)
+            .arg(seconds / 60, 2, 10, QLatin1Char('0')).arg(seconds % 60, 2, 10, QLatin1Char('0')));
+    }
+    if (!m_groupId.isEmpty() && m_taskDay != QDate::currentDate()) {
+        renderTasks(true);
+        refreshBoard();
     }
 }
 
-void SocialPage::showTasks(int row)
+void SocialPage::updateFocus()
 {
-    const auto* member = m_board->item(row, 1);
-    if (m_tasksBusy || !member)
-        return;
-    const QString id = member->data(Qt::UserRole).toString();
-    const QString name = member->text();
-    const quint64 room = m_roomVersion;
-    m_tasksBusy = true;
-    m_client->rpc("member_tasks", {{"g", m_groupId}, {"member", id}},
-        guarded([this, room, name](bool ok, const QJsonValue& data, const QString& error) {
-            if (room != m_roomVersion)
+    const auto state = m_timer->state();
+    m_focusTime->setText(m_timer->remainingText());
+    m_focusStage->setText(m_timer->stageName());
+    m_startPause->setText(state == PomodoroTimer::State::Running ? tr("Pause")
+                          : state == PomodoroTimer::State::Paused ? tr("Resume") : tr("Start"));
+}
+
+void SocialPage::refreshTasks(quint64 room, quint64 request)
+{
+    const QDate day = QDate::currentDate();
+    const auto current = [this, room, request, day] {
+        return room == m_roomVersion && request == m_boardRequest && day == QDate::currentDate();
+    };
+    m_client->get("group_members?select=user_id,share_tasks&group_id=eq." + m_groupId,
+        guarded([this, current, day](bool ok, const QJsonValue& data, const QString& error) {
+            if (!current())
                 return;
-            m_tasksBusy = false;
-            auto* dialog = new QDialog(this);
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
-            dialog->setWindowTitle(tr("Shared tasks from %1").arg(name));
-            connect(m_client, &SupabaseClient::sessionChanged, dialog, &QDialog::reject);
-            auto* col = new QVBoxLayout(dialog);
-            const auto tasks = data.toArray();
-            if (!ok || tasks.isEmpty()) {
-                auto* info = messageLabel();
-                col->addWidget(info);
-                message(info, ok ? tr("No pending shared tasks.") : error, !ok);
-            } else {
-                auto* list = new QListWidget;
-                for (const QJsonValue& task : tasks)
-                    list->addItem(task.toObject().value("title").toString());
-                col->addWidget(list);
+            if (!ok) {
+                m_sharedTasks = {};
+                m_taskSharers.clear();
+                m_tasksLoaded = false;
+                renderTasks(true);
+                message(m_taskMessage, error, true);
+                return;
             }
-            auto* close = new QDialogButtonBox(QDialogButtonBox::Close);
-            connect(close, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-            col->addWidget(close);
-            dialog->resize(360, tasks.isEmpty() ? 110 : 240);
-            dialog->open();
+            QSet<QString> sharers;
+            for (const auto& value : data.toArray()) {
+                const auto member = value.toObject();
+                if (member["share_tasks"].toBool())
+                    sharers.insert(member["user_id"].toString());
+            }
+            m_client->rpc("group_tasks", {{"g", m_groupId}, {"day", day.toString(Qt::ISODate)}},
+                guarded([this, current, sharers](bool ok, const QJsonValue& tasks, const QString& error) {
+                    if (!current())
+                        return;
+                    m_taskSharers = sharers;
+                    m_sharedTasks = ok ? tasks.toArray() : QJsonArray();
+                    m_tasksLoaded = ok;
+                    renderTasks(true);
+                    message(m_taskMessage, error, !ok);
+                }));
         }));
+}
+
+void SocialPage::renderTasks(bool force)
+{
+    const QDate day = QDate::currentDate();
+    QJsonArray local;
+    for (const auto* task : m_store->tasksOn(day))
+        local.append(QJsonObject{{"id", task->id}, {"title", task->title}, {"done", task->isDoneOn(day)}});
+    if (!force && local == m_localTasks && day == m_taskDay)
+        return;
+    if (day != m_taskDay && !m_preview) {
+        m_sharedTasks = {};
+        m_tasksLoaded = false;
+    }
+    m_taskDay = day;
+    m_localTasks = local;
+
+    auto* previousFocus = QApplication::focusWidget();
+    const bool editing = previousFocus && previousFocus->objectName() == "RoomTaskDraft";
+    const int cursor = editing ? static_cast<QLineEdit*>(previousFocus)->cursorPosition() : 0;
+    Ui::clearLayout(m_taskGrid);
+    m_taskCards.clear();
+    QList<QJsonObject> members;
+    const QString me = ownId();
+    for (const auto& value : m_members) {
+        const auto member = value.toObject();
+        if (member["user_id"].toString() == me)
+            members.prepend(member);
+        else
+            members.append(member);
+    }
+    QLineEdit* draft = nullptr;
+    for (const auto& member : members) {
+        const QString id = member["user_id"].toString();
+        const bool own = id == me;
+        const QString name = member["username"].toString(tr("Member"));
+        const bool shares = m_taskSharers.contains(id);
+        QJsonArray tasks;
+        if (own) {
+            tasks = local;
+        } else if (shares && m_tasksLoaded) {
+            for (const auto& v : m_sharedTasks) {
+                if (v.toObject()["user_id"].toString() == id)
+                    tasks.append(v);
+            }
+        }
+        int done = 0;
+        for (const auto& value : tasks)
+            done += value.toObject()["done"].toBool();
+
+        const auto color = memberColor(member);
+        auto* card = Ui::card();
+        auto* col = cardLayout(card);
+        auto* header = new QFrame;
+        header->setObjectName("RoomTaskHeader");
+        header->setStyleSheet(QString("#RoomTaskHeader{background:%1; border-radius:%2px;}")
+            .arg(Theme::mix(Theme::Surface, color, 0.21).name()).arg(Theme::RadiusControl));
+        auto* headerCol = new QVBoxLayout(header);
+        headerCol->setContentsMargins(10, 8, 10, 8);
+        auto* headerRow = new QHBoxLayout;
+        auto* memberName = plainLabel(own ? tr("%1 (you)").arg(name) : name, "subtitle");
+        memberName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        headerRow->addWidget(memberName, 1);
+        const bool taskProgress = own || (shares && m_tasksLoaded);
+        const int percent = taskProgress ? (tasks.isEmpty() ? 0 : done * 100 / tasks.size())
+            : member["goal_percent"].toInt(-1);
+        if (percent >= 0) {
+            auto* progress = Ui::pill(taskProgress ? tr("%1%").arg(percent) : tr("%1% goal").arg(percent), color);
+            progress->setToolTip(taskProgress ? tr("%1 of %2 tasks done").arg(done).arg(tasks.size())
+                                               : tr("Daily focus goal"));
+            headerRow->addWidget(progress);
+        }
+        headerCol->addLayout(headerRow);
+        if (percent >= 0) {
+            auto* bar = new QProgressBar;
+            bar->setTextVisible(false);
+            bar->setFixedHeight(4);
+            bar->setValue(percent);
+            bar->setAccessibleName(taskProgress ? tr("Task completion") : tr("Daily focus goal"));
+            bar->setStyleSheet(QString("QProgressBar{background:%1;border:0;border-radius:2px;}"
+                                       "QProgressBar::chunk{background:%2;border-radius:2px;}")
+                               .arg(Theme::SurfaceAlt.name(), color.name()));
+            headerCol->addWidget(bar);
+        }
+        col->addWidget(header);
+
+        if (!own && !m_tasksLoaded) {
+            col->addWidget(plainLabel(tr("Shared tasks unavailable."), "caption"));
+        } else if (!own && !shares) {
+            col->addWidget(plainLabel(tr("%1 keeps tasks private.").arg(name), "caption"));
+        } else if (tasks.isEmpty()) {
+            col->addWidget(plainLabel(tr("No tasks for today."), "caption"));
+        }
+        bool hasCurrent = false;
+        for (const auto& value : tasks) {
+            const auto task = value.toObject();
+            const QString title = task["title"].toString();
+            const bool checked = task["done"].toBool();
+            auto* line = new QHBoxLayout;
+            auto* check = new QCheckBox;
+            check->setChecked(checked);
+            check->setAccessibleName(title);
+            auto* label = plainLabel(title, checked ? "muted" : nullptr);
+            label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            if (checked)
+                label->setStyleSheet("text-decoration: line-through;");
+            line->addWidget(check, 0, Qt::AlignTop);
+            line->addWidget(label, 1);
+            if (!checked && !hasCurrent) {
+                line->addWidget(Ui::pill(tr("CURRENT"), Theme::Accent), 0, Qt::AlignTop);
+                hasCurrent = true;
+            }
+            if (own) {
+                const QString taskId = task["id"].toString();
+                connect(check, &QCheckBox::clicked, this, [this, taskId, day](bool done) {
+                    m_store->setTaskDone(taskId, day, done);
+                });
+                auto* edit = Ui::iconButton(Ui::Glyph::Edit, tr("Edit task"));
+                edit->setAccessibleName(tr("Edit %1").arg(title));
+                connect(edit, &QPushButton::clicked, this, [this, taskId] { emit editTaskRequested(taskId); });
+                line->addWidget(edit, 0, Qt::AlignTop);
+            } else {
+                check->setDisabled(true);
+            }
+            col->addLayout(line);
+        }
+        col->addStretch();
+        if (own) {
+            auto* addRow = new QHBoxLayout;
+            draft = new QLineEdit(m_taskDraft);
+            draft->setObjectName("RoomTaskDraft");
+            draft->setPlaceholderText(tr("What's next?"));
+            draft->setAccessibleName(tr("New task title"));
+            auto* add = Ui::iconButton(Ui::Glyph::Add, tr("Add task for today"));
+            addRow->addWidget(draft, 1);
+            addRow->addWidget(add);
+            col->addLayout(addRow);
+            connect(draft, &QLineEdit::textChanged, this, [this](const QString& text) { m_taskDraft = text; });
+            connect(draft, &QLineEdit::returnPressed, add, &QPushButton::click);
+            connect(add, &QPushButton::clicked, this, [this, draft = draft] {
+                const QString title = draft->text().trimmed();
+                if (title.isEmpty())
+                    return;
+                PlannerTask task;
+                task.id = DataStore::newId();
+                task.title = title;
+                task.date = QDate::currentDate();
+                draft->clear();
+                m_store->tasks.append(task);
+                m_store->commit();
+            });
+        }
+        m_taskCards.append(card);
+    }
+    reflowRoom();
+    if (editing && draft) {
+        draft->setFocus();
+        draft->setCursorPosition(cursor);
+    }
+}
+
+void SocialPage::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    reflowRoom();
+}
+
+void SocialPage::reflowRoom()
+{
+    const int available = qMin(1700, width() - 2 * Theme::PagePadding - 28);
+    const auto direction = available >= 940 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
+    m_roomTop->setDirection(direction);
+    m_roomBottom->setDirection(direction);
+    const int columns = qBound(1, (available + Theme::Gap) / (270 + Theme::Gap), 5);
+    while (auto* item = m_taskGrid->takeAt(0))
+        delete item;
+    for (int i = 0; i < 5; ++i)
+        m_taskGrid->setColumnStretch(i, i < columns && i < m_taskCards.size() ? 1 : 0);
+    for (int i = 0; i < m_taskCards.size(); ++i)
+        m_taskGrid->addWidget(m_taskCards[i], i / columns, i % columns);
+}
+
+void SocialPage::loadPreview()
+{
+    m_groups->addItem(tr("Sample Study Club"), "preview-room");
+    m_groups->setItemData(0, "DEMO42", Qt::UserRole + 1);
+    selectGroup();
+    m_referralCode->setText("DEMO2026");
+    m_history->setText(tr("Sample referrals · 1 successful"));
+    m_history->show();
+    for (auto* option : m_shareOptions)
+        option->setChecked(true);
+    m_shareOptions[1]->setChecked(false);
+    m_sharing->setDisabled(true);
+
+    const auto now = QDateTime::currentDateTimeUtc();
+    const QStringList ids = {ownId(), "preview-ari", "preview-jules", "preview-riley", "preview-sam"};
+    const QStringList names = {"Demo Guest", "Ari Example", "Jules Sample", "Riley Demo", "Sam Placeholder"};
+    const QStringList states = {"online", "focusing", "break", "studying", "offline"};
+    QJsonArray members;
+    QJsonArray history;
+    const QDate lastMonday = now.date().addDays(-6 - now.date().dayOfWeek());
+    for (int i = 0; i < ids.size(); ++i) {
+        const int seconds = (5 - i) * 2400;
+        QJsonObject member{{"user_id", ids[i]}, {"username", names[i]}, {"state", states[i]},
+                           {"is_owner", i == 1}, {"joined_at", now.addDays(-14).toString(Qt::ISODate)},
+                           {"week_seconds", seconds}, {"goal_percent", 90 - 15 * i}, {"rank", i + 1}};
+        if (i == 1 || i == 2)
+            member["ends_at"] = now.addSecs(i == 1 ? 1136 : 244).toString(Qt::ISODate);
+        members.append(member);
+        if (i < 3)
+            history.append(QJsonObject{{"week_start", lastMonday.toString(Qt::ISODate)},
+                                       {"username", names[i]}, {"week_seconds", seconds}, {"place", i + 1}});
+    }
+    m_taskDay = QDate::currentDate();
+    m_taskSharers = {ids[1], ids[2], ids[3]};
+    m_sharedTasks = {
+        QJsonObject{{"user_id", ids[1]}, {"title", "Read chapter four"}, {"done", false}},
+        QJsonObject{{"user_id", ids[1]}, {"title", "Review practice notes"}, {"done", true}},
+        QJsonObject{{"user_id", ids[2]}, {"title", "Outline the essay"}, {"done", false}},
+        QJsonObject{{"user_id", ids[3]}, {"title", "Finish vocabulary review"}, {"done", true}}
+    };
+    m_tasksLoaded = true;
+    renderBoard(members);
+    renderTasks(true);
+    renderHistory(history);
 }
 
 void SocialPage::setGroupBusy(bool busy)
