@@ -22,6 +22,7 @@ set(SOURCES
     src/models/Rewards.h          src/models/Rewards.cpp
     src/models/Profile.h
     src/models/SoundPlayer.h      src/models/SoundPlayer.cpp
+    src/models/Calculator.h       src/models/Calculator.cpp
 
     src/data/DataStore.h          src/data/DataStore.cpp
     src/data/DemoData.h           src/data/DemoData.cpp
@@ -42,6 +43,7 @@ set(SOURCES
     src/ui/HabitsPage.h           src/ui/HabitsPage.cpp
     src/ui/DeepWorkView.h         src/ui/DeepWorkView.cpp
     src/ui/PlannerPage.h          src/ui/PlannerPage.cpp
+    src/ui/CalculatorPage.h       src/ui/CalculatorPage.cpp
     src/ui/MonthGrid.h            src/ui/MonthGrid.cpp
     src/ui/Dialogs.h              src/ui/Dialogs.cpp
     src/ui/RewardsPage.h          src/ui/RewardsPage.cpp
@@ -73,15 +75,21 @@ option(FOCAL_BUILD_TESTS "Build the Focal unit tests" ON)
 if(FOCAL_BUILD_TESTS)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    qt_add_executable(focal_tests
-        tests/tst_focus.cpp
+    # One executable per test file; each links only the non-UI code it needs.
+    set(FOCAL_CORE_SOURCES
         src/Theme.cpp
         src/data/DataStore.cpp
         src/models/Flashcard.cpp
         src/models/PlannerTask.cpp
         src/models/Rewards.cpp
     )
-    target_include_directories(focal_tests PRIVATE src)
-    target_link_libraries(focal_tests PRIVATE Qt6::Widgets Qt6::Test)
-    add_test(NAME focal_tests COMMAND focal_tests)
+    function(focal_test name)
+        qt_add_executable(${name} tests/${name}.cpp ${ARGN})
+        target_include_directories(${name} PRIVATE src)
+        target_link_libraries(${name} PRIVATE Qt6::Widgets Qt6::Test)
+        add_test(NAME ${name} COMMAND ${name})
+    endfunction()
+    focal_test(tst_focus ${FOCAL_CORE_SOURCES})
+    focal_test(tst_tasks ${FOCAL_CORE_SOURCES})
+    focal_test(tst_calculator src/models/Calculator.cpp)
 endif()

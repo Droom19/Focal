@@ -1,7 +1,8 @@
 # Builds Focal with the Qt/MinGW toolchain installed in C:\Qt.
 # Usage:  .\build.ps1            (Release build into .\build)
 #         .\build.ps1 -Package   (also runs windeployqt and creates Focal.zip)
-param([switch]$Package)
+#         .\build.ps1 -Test      (also runs the unit tests with ctest)
+param([switch]$Package, [switch]$Test)
 # Failures are detected through each tool's exit code; "Stop" would also abort
 # on harmless warnings that tools print to stderr.
 $ErrorActionPreference = "Continue"
@@ -13,6 +14,11 @@ cmake -S $PSScriptRoot -B "$PSScriptRoot\build" -G Ninja -DCMAKE_BUILD_TYPE=Rele
 if ($LASTEXITCODE -ne 0) { exit 1 }
 cmake --build "$PSScriptRoot\build"
 if ($LASTEXITCODE -ne 0) { exit 1 }
+
+if ($Test) {
+    ctest --test-dir "$PSScriptRoot\build" --output-on-failure
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+}
 
 if ($Package) {
     $dist = "$PSScriptRoot\dist\Focal"

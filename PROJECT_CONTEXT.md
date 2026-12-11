@@ -10,8 +10,8 @@ English UI. Single user, fully offline. Data lives in one JSON file:
 
 ## Build, test, package
 ```powershell
-.\build.ps1             # Release build into .\build (Focal.exe + focal_tests.exe)
-.\build\focal_tests.exe # unit tests (needs C:\Qt\6.8.3\mingw_64\bin on PATH)
+.\build.ps1             # Release build into .\build (Focal.exe + tst_*.exe)
+.\build.ps1 -Test       # build + run every test suite with ctest
 .\build.ps1 -Package    # windeployqt -> dist\Focal, then Focal.zip
 ```
 Release: GitHub `Droom19/Focal`, release `v1.0.0`, asset `Focal.zip` (updated with `gh release upload --clobber`).
@@ -23,7 +23,7 @@ Release: GitHub `Droom19/Focal`, release `v1.0.0`, asset `Focal.zip` (updated wi
 | Models | `src/models/` | Plain structs with `toJson`/`fromJson`; `PomodoroTimer` (QObject, lives outside the window); `SoundPlayer`; `Rewards`. |
 | Data | `src/data/DataStore` | Owns all lists, atomic save (QSaveFile), retry timer, backups, `changed()` signal. Screens edit public lists then `commit()`. |
 | UI | `src/ui/` | One page per sidebar entry, custom-painted widgets (candle, heatmap, ring, pet). |
-| Tests | `tests/` | Qt Test, target `focal_tests` (links only Theme + DataStore + models, no UI). |
+| Tests | `tests/` | Qt Test, one executable per `tests/tst_*.cpp` (`focal_test()` in CMake); no UI code linked. |
 
 Key invariants
 - `main.cpp`: single instance (QLockFile), load → recover → onboarding → window. The window is rebuilt on appearance changes; `PomodoroTimer` and `DataStore::activeDeepWork` survive that.
@@ -38,6 +38,20 @@ Key invariants
 - Ending a block early (Skip, Reset, closing Focal) records it if ≥ 60 s (`MinRecordedFocusSeconds`); a candle that burns down is `completed` and earns stars. Time ≠ reward.
 - On startup a leftover `activeFocus` (crash) is recorded once; dedup by `id`.
 - All stats come from `DataStore::focusMinutesByDay()` (sums seconds per day, then minutes), which includes Deep Work.
+
+## Agenda (since Phase 2)
+- Today page: Priorities = today's untimed tasks; Agenda = today's timed tasks (switch "Today")
+  or `DataStore::pendingOccurrences` (switch "Pending": one-off tasks overdue up to 60 days,
+  plus everything unfinished from today to +7 days). One row builder `TodayPage::taskRow`
+  (check, time, title, category, duration, edit, delete) for every list.
+- Completion is per day (`PlannerTask::completed`), through `DataStore::setTaskDone`, which
+  pays stars once per task-day.
+
+## Calculator (since Phase 2)
+- `src/models/Calculator` (written by Codex): recursive-descent parser, no eval. Errors are
+  thrown as QString internally and returned in `CalcResult`. `format()` uses 15 significant digits.
+- `src/ui/CalculatorPage`: sidebar page (index `CalculatorIndex`, before Rewards), Ctrl+Shift+C,
+  live preview, history for the app run (static), copy last result, Degrees/Radians.
 
 ## Features implemented
 Today hub (priorities, agenda with Add, focus card, week strip, banner), Pomodoro candle,

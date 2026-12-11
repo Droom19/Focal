@@ -2,31 +2,33 @@
 
 Latest state for whoever picks up next. Overwrite this file at the end of each phase.
 
-## 2026-12-10 — Claude Code → next owner
-**Finished:** Phase 0 (audit, these docs) and Phase 1 (focus-time fix).
+## 2026-12-10 — end of Phase 2 (Claude Code + Codex)
+**Finished:** Agenda fully functional and a scientific calculator.
 
-**Bug fixed:** `PomodoroTimer::finishStage` only stored a session when the candle burned down;
-Skip/Reset/closing discarded the time, and nothing was persisted mid-block.
+**Agenda**
+- `src/ui/TodayPage.*`: unified `taskRow` (done check on every row, time, category, duration,
+  edit, delete); Agenda switch Today / Pending; `fillPending` groups Overdue / Today /
+  Tomorrow / dates.
+- `src/data/DataStore.*`: `pendingOccurrences(today, overdueDays=60, aheadDays=7)`.
+- Sync with Planner is structural: both read/write `DataStore::tasks`, refresh on `changed()`.
 
-**Modified files**
-- `src/models/FocusSession.h` — id, start, seconds, completed; back-compatible JSON.
-- `src/models/PomodoroTimer.h/.cpp` — `focusedMs`, `checkpoint` (30 s precise timer + on pause),
-  `recordFocus`, `recordProgressOnQuit` (retries the save); Reset/Skip record partial time.
-- `src/data/DataStore.h/.cpp` — `activeFocus` (persisted), `checkpointFocus`,
-  `recordActiveFocus` (dedup by id, ≥ 60 s), `focusMinutesByDay` sums seconds.
-- `src/main.cpp` — crash recovery after load; record on quit.
-- `src/ui/PomodoroPage.cpp` — "Today's sessions", early blocks marked.
-- `src/ui/ProfileCard.cpp` — badge counts completed blocks only.
-- `src/data/DemoData.cpp`, `CMakeLists.txt` (`focal_tests`), `tests/tst_focus.cpp`.
+**Calculator**
+- `src/models/Calculator.*` (Codex), `src/ui/CalculatorPage.*` (Claude), wired in
+  `MainWindow` (new `CalculatorIndex` before `RewardsIndex`, Ctrl+Shift+C), glyph
+  `Ui::Glyph::Calculator`.
+- Operator keys (÷ × − + √) are filled slate, "=" is amber (owner's request).
 
-**Testing**
-- Build: clean (Release, MinGW).
-- `focal_tests`: 9/9 pass (7 cases + init/cleanup).
-- Codex review (read-only): 2 findings — early-firing coarse checkpoint timer; quit-time save
-  with no retry. Both fixed and rebuilt.
-- Not verified by hand in the running app yet (the owner's Focal held the single-instance lock).
-  Manual check: start focus, wait 2 min, Pause 1 min, Reset → "Today's focus" +2 min,
-  session shows "(ended early, 2 min)", stars unchanged.
+**Build/test:** `build.ps1 -Test` (new) runs ctest. Suites: tst_focus 9, tst_tasks 5,
+tst_calculator 84 checks — all pass.
 
-**Next steps:** Phase 2 — see `TASKS.md` (T-201..T-205). Waiting on the owner for D-005
-(third-party character sprites) before Phase 3.
+**Reviews:** Codex review of Claude's UI found 3 issues, all fixed: result stayed selected so an
+operator replaced it; 12-digit format lost digits (now 15); docs named a removed test target.
+Claude reviewed Codex's parser: no issues.
+
+**Verified in the app** (sandboxed test data): Agenda Today/Pending rendering and checks;
+calculator 2+3=5 then ×4=20, preview `sin(30)+2^10*3%` = 31.22, `sqrt(-1)` → "Math error".
+
+**Testing tip:** in UI Automation, hidden pages' widgets are not exposed, and sidebar nav
+buttons are CheckBox controls; invoke the nav button first, then the page's buttons.
+
+**Next:** Phase 3 (companions) — see `TASKS.md`. Source sheets in `assets/companions_local/`.

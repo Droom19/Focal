@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Phase 2 (2026-12-10)
+### Added
+- Agenda: done check on every row, "Today / Pending" switch. Pending shows overdue one-off
+  tasks and everything unfinished for the next 7 days, grouped by day.
+- Scientific calculator page (sidebar, Ctrl+Shift+C): + − × ÷, %, parentheses, powers,
+  square/cube/nth roots, log, log base b, ln, factorial, abs, exp, scientific notation, π, e,
+  Ans, sin/cos/tan and inverses in Degrees or Radians, live preview, history, copy.
+- `build.ps1 -Test` runs all unit tests.
+### Changed
+- Priorities and Agenda rows share one layout.
+
 ## Unreleased — Phase 0 + 1 (2026-12-10)
 ### Fixed
 - Focus time is no longer lost when a focus block ends before the candle burns down. Skip,
