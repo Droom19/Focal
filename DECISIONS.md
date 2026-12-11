@@ -22,5 +22,13 @@ folder) and out of `Focal.zip` until licensing is resolved; shipped companions m
 original. Applied: the owner's sheets live in `assets/companions_local/` (git-ignored);
 `build.ps1 -Package` must never copy that folder.
 
+**D-007 — Companions live in the sidebar's free space (2026-12-10).** The bottom pet lane is
+44 px, too short for chibis; the sidebar gap between the menu and the profile bar is unused, so
+the character never covers buttons, text or the timer. Animal pets keep the bottom lane.
+
+**D-008 — Two builds (2026-12-10, owner's request).** GitHub and the public release contain
+everything except the chibis. A private `Focal-Companions.zip` (same app + `companions/`) is
+built locally for the owner and friends and is never uploaded to the public repo/release.
+
 **D-006 — No backend services contracted without the owner's approval.** Phase 4 starts with
 a written proposal (options, costs, free tiers).

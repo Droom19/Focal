@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Network)
 
 set(SOURCES
     src/main.cpp
@@ -23,6 +23,8 @@ set(SOURCES
     src/models/Profile.h
     src/models/SoundPlayer.h      src/models/SoundPlayer.cpp
     src/models/Calculator.h       src/models/Calculator.cpp
+    src/models/CompanionPack.h    src/models/CompanionPack.cpp
+    src/models/DiscordPresence.h  src/models/DiscordPresence.cpp
 
     src/data/DataStore.h          src/data/DataStore.cpp
     src/data/DemoData.h           src/data/DemoData.cpp
@@ -44,6 +46,7 @@ set(SOURCES
     src/ui/DeepWorkView.h         src/ui/DeepWorkView.cpp
     src/ui/PlannerPage.h          src/ui/PlannerPage.cpp
     src/ui/CalculatorPage.h       src/ui/CalculatorPage.cpp
+    src/ui/CompanionStage.h       src/ui/CompanionStage.cpp
     src/ui/MonthGrid.h            src/ui/MonthGrid.cpp
     src/ui/Dialogs.h              src/ui/Dialogs.cpp
     src/ui/RewardsPage.h          src/ui/RewardsPage.cpp
@@ -68,9 +71,15 @@ qt_add_executable(Focal WIN32
 )
 
 target_include_directories(Focal PRIVATE src)
-target_link_libraries(Focal PRIVATE Qt6::Widgets Qt6::Multimedia)
+target_link_libraries(Focal PRIVATE Qt6::Widgets Qt6::Multimedia Qt6::Network)
 
-# ---- Tests (ctest) ---------------------------------------------------------
+# ---- Developer tools (never packaged) ----------------------------------------
+# spritecut: cleans and normalizes companion sprite sheets (see tools/spritecut).
+qt_add_executable(spritecut tools/spritecut/main.cpp)
+target_link_libraries(spritecut PRIVATE Qt6::Gui)
+set_target_properties(spritecut PROPERTIES EXCLUDE_FROM_ALL ON)
+
+# ---- Tests (ctest)---------------------------------------------------------
 option(FOCAL_BUILD_TESTS "Build the Focal unit tests" ON)
 if(FOCAL_BUILD_TESTS)
     enable_testing()
@@ -82,6 +91,7 @@ if(FOCAL_BUILD_TESTS)
         src/models/Flashcard.cpp
         src/models/PlannerTask.cpp
         src/models/Rewards.cpp
+        src/models/CompanionPack.cpp
     )
     function(focal_test name)
         qt_add_executable(${name} tests/${name}.cpp ${ARGN})
@@ -92,4 +102,8 @@ if(FOCAL_BUILD_TESTS)
     focal_test(tst_focus ${FOCAL_CORE_SOURCES})
     focal_test(tst_tasks ${FOCAL_CORE_SOURCES})
     focal_test(tst_calculator src/models/Calculator.cpp)
+    focal_test(tst_companion ${FOCAL_CORE_SOURCES})
+    focal_test(tst_discord ${FOCAL_CORE_SOURCES} src/models/DiscordPresence.cpp src/models/PomodoroTimer.cpp
+               src/models/SoundPlayer.cpp)
+    target_link_libraries(tst_discord PRIVATE Qt6::Multimedia Qt6::Network)
 endif()

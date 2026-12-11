@@ -7,10 +7,10 @@ Phases run in order; each ends with build + tests + docs update (`HANDOFF.md`, `
 | 0 — Audit | Architecture review, shared docs | **Done** (2026-12-10) |
 | 1 — Critical fixes | Partial focus sessions, checkpoints, crash recovery, stats, tests | **Done** (2026-12-10) |
 | 2 — Productivity tools | Agenda fully functional (create/edit/delete/complete, duration, category) synced with Planner; scientific calculator | **Done** (2026-12-10) |
-| 3 — Virtual companions | Sprite processing, animation engine, state machine, shop section, 2000★ original companion | In progress |
-| 4 — Backend & accounts | Analysis + proposal first; no paid service without the owner's OK | Pending |
+| 3 — Virtual companions | Sprite processing, animation engine, state machine, shop section, 2000★ original companion | **Done** (2026-12-10) except the original character's art |
+| 4 — Backend & accounts | Analysis + proposal first; no paid service without the owner's OK | Proposal written; **waiting for the owner** |
 | 5 — Social | Groups, accountability rooms, weekly leaderboard, referrals (150★) | Blocked on Phase 4 |
-| 6 — Discord | Rich Presence (optional, privacy settings), referral sharing | Pending |
+| 6 — Discord | Rich Presence (optional, privacy settings), referral sharing | Rich Presence done; needs the Discord application ID. Referral sharing waits for Phase 5 |
 | 7 — Polish | UI consistency, performance, docs | Pending |
 
 ## Notes per phase

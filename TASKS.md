@@ -6,31 +6,39 @@ files listed under another owner's active task without coordinating in `HANDOFF.
 ## Active
 | ID | Task | Owner | Files |
 |---|---|---|---|
-| T-301 | Sprite pipeline: key out background, cut frames, atlas + JSON | Claude Code | `tools/`, `assets/companions_local/` |
+| — | (none) | — | — |
 
-## Next up (Phase 3)
+## Next up
 | ID | Task | Suggested owner |
 |---|---|---|
-| T-302 | Animation engine + character state machine (`src/models/Companion*`) | Claude Code |
-| T-303 | Companion widget replacing the drawn pet in the bottom lane | Claude Code |
-| T-304 | Shop: "Special companions" section, 2000★ original character, configurable prices | Claude Code |
-| T-305 | Companion settings (enable, character, size, movement, intensity, reduce motion) | Codex |
-| T-306 | Cross-review of Phase 3 | the other tool |
+| T-307 | Art for the original 2000★ companion (owner generates the sheet; then spritecut + JSON) | Owner + Claude Code |
+| T-401 | Phase 4: owner picks a backend option in `BACKEND_PROPOSAL.md` and creates the project | Owner |
+| T-402 | Then: auth + sync client (Qt Network), groups, leaderboard, referrals (Phase 5) | Claude Code + Codex |
+| T-602 | Owner creates the Discord application, gives its Application ID; set `DiscordPresence::ClientId` | Owner + Claude Code |
+| T-603 | Referral sharing via Discord (needs Phase 5 referral codes) | — |
 
 ## Known bugs / gaps
 - Deep Work in progress (`activeDeepWork`) is still memory-only: a crash loses it. Fix like `activeFocus`.
 - `PomodoroTimer` behaviour (pause exclusion, Skip/Reset recording) has no automated test yet; it needs an injectable clock.
-- Calculator history lasts for the app run only (not saved to disk).
+- Calculator history lasts for the app run only.
+- Sheets with frames that could not be cut cleanly (left out of the animations): hatsune_miku 18, 27-29;
+  kurisu_makise 51; megumin 56; tatsumaki 22; zero_two 13; doomguy 46, 47, 49 (effect split).
+  Regenerate those rows with more spacing if they are wanted.
+- Caitlyn has no jump frames (uses happy). No "sad" animation is ever triggered on purpose (no guilt).
+- Changing "Show my companion" for animal pets applies after the window is rebuilt (e.g. restart).
 
 ## Done
 | ID | Task | Owner |
 |---|---|---|
 | T-001 | Project audit + shared docs | Claude Code |
-| T-101 | Record partial focus blocks, checkpoint, crash recovery, dedup | Claude Code |
-| T-102 | Tests: `tests/tst_focus.cpp` | Claude Code |
-| T-103 | Review of T-101 (2 fixes applied) | Codex |
-| T-201 | Agenda rows: done check, edit, delete, duration, category | Claude Code |
-| T-202 | Agenda "Pending" view + `tests/tst_tasks.cpp` | Claude Code |
-| T-203 | Calculator parser + `tests/tst_calculator.cpp` | Codex |
-| T-204 | Calculator page, keyboard, history, copy, Ctrl+Shift+C | Claude Code |
-| T-205 | Cross-review: Codex reviewed T-201/202/204 (3 fixes), Claude reviewed T-203 | both |
+| T-101..103 | Partial focus time, recovery, tests, review | Claude Code / Codex |
+| T-201..205 | Agenda, pending view, calculator, cross-review | Claude Code / Codex |
+| T-301 | spritecut: haze/color-key cleanup, blob cutting, normalized atlas | Claude Code |
+| T-302 | CompanionPack + CompanionStage state machine | Claude Code |
+| T-303 | Companion in the sidebar, reactions to stars, goal, focus, idle, clicks | Claude Code |
+| T-304 | Shop "Special companions", 2000★ original slot, configurable prices | Claude Code |
+| T-305 | Companion settings in the Settings dialog | Codex |
+| T-306 | Cross-review of Phase 3 (9 findings, all fixed) | Codex |
+| T-400 | Backend proposal written (`BACKEND_PROPOSAL.md`) | Claude Code |
+| T-600 | Discord Rich Presence client + privacy settings + tests | Claude Code |
+| T-601 | Discord section in Settings | Codex |

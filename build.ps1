@@ -23,11 +23,31 @@ if ($Test) {
 if ($Package) {
     $dist = "$PSScriptRoot\dist\Focal"
     if (Test-Path "$PSScriptRoot\dist") { Remove-Item -Recurse -Force "$PSScriptRoot\dist" }
+    if (Test-Path "$PSScriptRoot\dist") { Write-Error "Could not clear dist (is Focal running from it?)"; exit 1 }
     New-Item -ItemType Directory -Force $dist | Out-Null
     Copy-Item "$PSScriptRoot\build\Focal.exe" $dist
     windeployqt --release --no-translations --compiler-runtime "$dist\Focal.exe"
     if ($LASTEXITCODE -ne 0) { exit 1 }
+    # The public package must never contain character packs.
+    if (Test-Path "$dist\companions") { Write-Error "Public build contains companions"; exit 1 }
     if (Test-Path "$PSScriptRoot\Focal.zip") { Remove-Item "$PSScriptRoot\Focal.zip" }
     Compress-Archive -Path $dist -DestinationPath "$PSScriptRoot\Focal.zip"
     Write-Host "Created Focal.zip"
+
+    # Private build: the same app plus the local companion packs, if this PC has
+    # them (assets\companions_local is never committed or published).
+    $packs = "$PSScriptRoot\assets\companions_local\processed"
+    if (Test-Path $packs) {
+        $private = "$PSScriptRoot\dist\Focal-Companions"
+        Copy-Item $dist $private -Recurse
+        foreach ($p in Get-ChildItem $packs -Directory) {
+            if (-not (Test-Path "$($p.FullName)\companion.json")) { continue }
+            $to = "$private\companions\$($p.Name)"
+            New-Item -ItemType Directory -Force $to | Out-Null
+            Copy-Item "$($p.FullName)\atlas.png", "$($p.FullName)\frames.json", "$($p.FullName)\companion.json" $to
+        }
+        if (Test-Path "$PSScriptRoot\Focal-Companions.zip") { Remove-Item "$PSScriptRoot\Focal-Companions.zip" }
+        Compress-Archive -Path $private -DestinationPath "$PSScriptRoot\Focal-Companions.zip"
+        Write-Host "Created Focal-Companions.zip (private: do not publish)"
+    }
 }

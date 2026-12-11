@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Phase 3 (2026-12-10)
+### Added
+- Animated companions (private build): characters in the sidebar that study during focus, sit on
+  breaks, nap when you're away, celebrate completed tasks and candles, do their special move when
+  the daily goal is reached, and react to clicks. One loaded at a time; idle when minimized.
+- Rewards: "Special companions" section with previews; 2000★ original companion slot.
+- Settings: Companion section (show, size, walking, activity, reduce motion).
+- `tools/spritecut`: cleans sprite sheets (haze removal, color key), cuts and normalizes frames.
+- Discord Rich Presence (off by default; activates once the Discord application ID is set):
+  focusing/break/deep work status, optional countdown, task names only if allowed.
+- `BACKEND_PROPOSAL.md`: options for accounts, groups, leaderboards and referrals.
+### Changed
+- Calculator: digits in light slate, operators in slate, √ next to the operators (owner's request).
+- The animal pets section is now called "Pets".
+
 ## Unreleased — Phase 2 (2026-12-10)
 ### Added
 - Agenda: done check on every row, "Today / Pending" switch. Pending shows overdue one-off

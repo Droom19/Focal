@@ -2,33 +2,22 @@
 
 Latest state for whoever picks up next. Overwrite this file at the end of each phase.
 
-## 2026-12-10 — end of Phase 2 (Claude Code + Codex)
-**Finished:** Agenda fully functional and a scientific calculator.
+## 2026-12-10 — end of Phase 3 (Claude Code + Codex)
+**Finished:** companion system (see PROJECT_CONTEXT "Companions").
 
-**Agenda**
-- `src/ui/TodayPage.*`: unified `taskRow` (done check on every row, time, category, duration,
-  edit, delete); Agenda switch Today / Pending; `fillPending` groups Overdue / Today /
-  Tomorrow / dates.
-- `src/data/DataStore.*`: `pendingOccurrences(today, overdueDays=60, aheadDays=7)`.
-- Sync with Planner is structural: both read/write `DataStore::tasks`, refresh on `changed()`.
+**New files:** `src/models/CompanionPack.*`, `src/ui/CompanionStage.*`, `tests/tst_companion.cpp`,
+`tools/spritecut/main.cpp` (CMake target `spritecut`, EXCLUDE_FROM_ALL).
+**Changed:** `Rewards.*` (RewardKind::Companion, dynamic catalog, 2000★ constant),
+`RewardsPage.cpp` (section, previews, coming-soon card), `MainWindow.*` (stage in sidebar,
+celebrations, goal detection), `Settings.h` (5 fields), `Dialogs.*` (Codex), `build.ps1`
+(private package), `.gitignore`.
 
-**Calculator**
-- `src/models/Calculator.*` (Codex), `src/ui/CalculatorPage.*` (Claude), wired in
-  `MainWindow` (new `CalculatorIndex` before `RewardsIndex`, Ctrl+Shift+C), glyph
-  `Ui::Glyph::Calculator`.
-- Operator keys (÷ × − + √) are filled slate, "=" is amber (owner's request).
+**Local only (never commit):** `assets/companions_local/` = 11 source sheets, `processed/<id>/`
+packs, `write-companions.ps1` (frame → animation map). `Focal-Companions.zip`.
 
-**Build/test:** `build.ps1 -Test` (new) runs ctest. Suites: tst_focus 9, tst_tasks 5,
-tst_calculator 84 checks — all pass.
+**Testing:** 4 suites pass (`build.ps1 -Test`). In the app (sandboxed data): Megumin in the
+sidebar, studies when Focus starts; shop lists all 11 with previews + 2000★ card.
 
-**Reviews:** Codex review of Claude's UI found 3 issues, all fixed: result stayed selected so an
-operator replaced it; 12-digit format lost digits (now 15); docs named a removed test target.
-Claude reviewed Codex's parser: no issues.
+**Open:** art for the original 2000★ companion (owner to generate a sheet like the others).
 
-**Verified in the app** (sandboxed test data): Agenda Today/Pending rendering and checks;
-calculator 2+3=5 then ×4=20, preview `sin(30)+2^10*3%` = 31.22, `sqrt(-1)` → "Math error".
-
-**Testing tip:** in UI Automation, hidden pages' widgets are not exposed, and sidebar nav
-buttons are CheckBox controls; invoke the nav button first, then the page's buttons.
-
-**Next:** Phase 3 (companions) — see `TASKS.md`. Source sheets in `assets/companions_local/`.
+**Next:** Phase 4 — backend/accounts analysis and proposal; nothing paid without the owner.

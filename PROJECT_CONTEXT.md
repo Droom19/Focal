@@ -53,6 +53,38 @@ Key invariants
 - `src/ui/CalculatorPage`: sidebar page (index `CalculatorIndex`, before Rewards), Ctrl+Shift+C,
   live preview, history for the app run (static), copy last result, Degrees/Radians.
 
+## Companions (since Phase 3)
+- Packs: folder with `atlas.png`, `frames.json` (from `tools/spritecut`) and `companion.json`
+  (name, description, special, price, animations `{frames, fps, loop}`). Loaded by
+  `CompanionPack` from `<exe>/companions` or `%APPDATA%/Focal/companions`; invalid frames are
+  dropped and listed in `problems`; missing animations fall back (`resolve`).
+- Shop: installed packs become `RewardKind::Companion` items (`companion.<id>`), price from the
+  pack; `companion.original` always costs 2000 (`OriginalCompanionPrice`); until its pack exists
+  a "Coming soon" card is shown. Equipped item = `rewards.pets[0]` (animal pet OR companion).
+- `CompanionStage`: sidebar free space (never covers UI). States IDLE, WALKING, RUNNING, JUMPING,
+  SITTING, SLEEPING, STUDYING, CELEBRATING, REACTING, SPECIAL with priorities; studies during
+  focus, sits on breaks, sleeps after 8 min without input, celebrates stars, special move on
+  daily goal, reacts to clicks. Only the equipped atlas is loaded; 1 tick/s when minimized.
+- Settings: `companionVisible/Size/Movement/Intensity`, `reduceMotion` (dialog by Codex).
+- **Sprites are never in git or the public zip**: sources and processed packs live in
+  `assets/companions_local/` (ignored). `build.ps1 -Package` makes the public `Focal.zip` and,
+  on a PC that has the packs, the private `Focal-Companions.zip`.
+- Re-process sheets: `cmake --build build --target spritecut`, then
+  `spritecut <sheet.png> assets/companions_local/processed/<id>` (QT_QPA_PLATFORM=offscreen),
+  then `assets/companions_local/write-companions.ps1` (frame → animation map).
+
+## Discord Rich Presence (since Phase 6, partial)
+- `src/models/DiscordPresence`: talks to the Discord desktop app over the local pipe
+  `discord-ipc-0` (QLocalSocket, Qt Network); no SDK. Off by default; does nothing if Discord
+  isn't running. Throttled to 1 update / 5 s, retries the pipe every 30 s only while enabled.
+- Shares: "Focusing" / "Taking a break" / "Deep work" / "Planning with Focal", optional countdown
+  (`discordShowTimer`), task names only with `discordShowNames` (off by default).
+- Needs the owner's Discord **Application ID** in `DiscordPresence::ClientId` (empty = the
+  Settings section shows "not set up in this build"). Upload an art asset named `focal` there.
+
+## Backend
+Not started: see `BACKEND_PROPOSAL.md` (waiting for the owner's choice).
+
 ## Features implemented
 Today hub (priorities, agenda with Add, focus card, week strip, banner), Pomodoro candle,
 Streak + heatmap, Flashcards (SM-2, Quizlet/CSV import), Habits, Deep Work, Planner

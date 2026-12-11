@@ -2,6 +2,7 @@
 build/
 dist/
 Focal.zip
+Focal-Companions.zip
 
 # One-off local restore script (specific to this PC)
 reinstall-focal.ps1
