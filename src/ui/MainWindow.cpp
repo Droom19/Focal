@@ -28,13 +28,14 @@
 #include "RewardsPage.h"
 #include "StudyPage.h"
 #include "Theme.h"
+#include "CalculatorPage.h"
 #include "TodayPage.h"
 #include "UiHelpers.h"
 #include "data/DataStore.h"
 #include "models/PomodoroTimer.h"
 
 namespace {
-enum Page { TodayIndex, StudyIndex, HabitsIndex, PlannerIndex, RewardsIndex };
+enum Page { TodayIndex, StudyIndex, HabitsIndex, PlannerIndex, CalculatorIndex, RewardsIndex };
 
 QPushButton* navButton(const QString& text, ushort glyph)
 {
@@ -86,6 +87,10 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
         if (isFullScreen())
             leaveFullScreen();
     });
+
+    // Ctrl+Shift+C opens the calculator from anywhere in Focal.
+    auto* calculator = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), this);
+    connect(calculator, &QShortcut::activated, this, [this] { navigate(CalculatorIndex); });
 
     auto* central = new QWidget;
     central->setObjectName("Content");
@@ -179,6 +184,7 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
         {tr("Study"), Ui::Glyph::Study},
         {tr("Habits && Deep Work"), Ui::Glyph::Habits},   // "&&" shows a literal "&"
         {tr("Planner"), Ui::Glyph::Calendar},
+        {tr("Calculator"), Ui::Glyph::Calculator},
         {tr("Rewards"), Ui::Glyph::Star},
     };
     for (int i = 0; i < items.size(); ++i) {
@@ -228,6 +234,7 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     auto* today = new TodayPage(store, m_timer);
     m_study = new StudyPage(store, m_timer);
     m_planner = new PlannerPage(store);
+    m_calculator = new CalculatorPage;
     auto* rewards = new RewardsPage(store);
     // Each page sits in a scroll area: on big screens it fills all the space,
     // on small ones (laptops) it scrolls instead of being cut off.
@@ -242,6 +249,7 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     m_pages->addWidget(scrollable(m_study));
     m_pages->addWidget(scrollable(new HabitsPage(store)));
     m_pages->addWidget(scrollable(m_planner));
+    m_pages->addWidget(scrollable(m_calculator));
     m_pages->addWidget(scrollable(rewards));
     // With a pet, reserve a free lane under the pages for it to walk in.
     auto* pageArea = new QWidget;
@@ -314,6 +322,8 @@ void MainWindow::navigate(int index)
     m_pages->setCurrentIndex(index);
     if (QAbstractButton* b = m_nav->button(index))
         b->setChecked(true);
+    if (index == CalculatorIndex)
+        m_calculator->focusInput();   // ready to type
 }
 
 void MainWindow::showRewards()

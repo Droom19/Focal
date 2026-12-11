@@ -12,6 +12,7 @@ class PomodoroTimer;
 class QButtonGroup;
 class QPushButton;
 class QStackedWidget;
+class CalculatorPage;
 class StudyPage;
 
 // Main window: left sidebar navigation (Today, Study, Habits & Deep Work,
@@ -50,6 +51,7 @@ private:
     QButtonGroup* m_nav;
     StudyPage* m_study;
     PlannerPage* m_planner;
+    CalculatorPage* m_calculator;
     QPushButton* m_stars;
     QList<RoamingPet*> m_pets;
     QPushButton* m_userBar;
