@@ -11,7 +11,12 @@
 // Stars are earned by completing things and spent in the Rewards shop.
 constexpr int StarsPerAction = 25;
 
-enum class RewardKind { Icon, Palette, Pet };
+// Companion: an animated character pack (see CompanionPack), only listed when installed.
+enum class RewardKind { Icon, Palette, Pet, Companion };
+
+// The premium original companion of the "Special companions" shop section.
+const QString OriginalCompanionId = QStringLiteral("companion.original");
+constexpr int OriginalCompanionPrice = 2000;
 
 // One item of the shop catalog. Items with price 0 are the free defaults.
 struct RewardItem {
@@ -75,7 +80,10 @@ struct Rewards {
         if (r.owns(icon, RewardKind::Icon)) r.icon = icon;
         if (r.owns(palette, RewardKind::Palette)) r.palette = palette;
         for (const QString& pet : pets) {
-            if (r.owns(pet, RewardKind::Pet)) {
+            // A purchased companion stays equipped even on a PC (or build) that
+            // doesn't have its pack right now; the window just doesn't show it.
+            const bool ownedCompanion = pet.startsWith("companion.") && r.owned.contains(pet);
+            if (r.owns(pet, RewardKind::Pet) || ownedCompanion) {
                 r.pets = {pet};   // only one companion at a time
                 break;
             }

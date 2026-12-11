@@ -1,8 +1,11 @@
 #include "Rewards.h"
 
+#include "CompanionPack.h"
+
 const QList<RewardItem>& rewardCatalog()
 {
-    static const QList<RewardItem> items = {
+    static const QList<RewardItem> items = [] {
+    QList<RewardItem> list = {
         {"icon.classic", RewardKind::Icon, "Classic", "Slate blue, the original look.", 0},
         {"icon.midnight", RewardKind::Icon, "Midnight", "A candle for late study nights.", 500},
         {"icon.sage", RewardKind::Icon, "Sage", "Soft green, calm and fresh.", 500},
@@ -20,6 +23,15 @@ const QList<RewardItem>& rewardCatalog()
         {"pet.bear", RewardKind::Pet, "Honey", "A cozy bear for long study days.", 500},
         {"pet.bunny", RewardKind::Pet, "Clover", "A cheerful bunny full of energy.", 500},
     };
+    // Animated companions installed on this PC. Their price comes from each
+    // pack; the original premium companion always costs 2000.
+    for (const CompanionPack& pack : CompanionPack::installed()) {
+        const bool original = pack.shopId() == OriginalCompanionId;
+        list.append({pack.shopId(), RewardKind::Companion, pack.name, pack.description,
+                     original ? OriginalCompanionPrice : pack.price});
+    }
+    return list;
+    }();
     return items;
 }
 

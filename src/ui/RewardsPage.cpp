@@ -13,11 +13,41 @@
 #include <QVBoxLayout>
 
 #include "PetArt.h"
+#include "models/CompanionPack.h"
 #include "Theme.h"
 #include "UiHelpers.h"
 #include "data/DataStore.h"
 
 namespace {
+
+// First idle frame of a companion, cropped to the character. Cached: each
+// atlas is read once, and only while the shop is shown.
+QPixmap companionPreview(const QString& shopId)
+{
+    static QHash<QString, QPixmap> cache;
+    if (cache.contains(shopId))
+        return cache.value(shopId);
+    QPixmap result;
+    if (const CompanionPack* pack = CompanionPack::find(shopId)) {
+        const QImage atlas(pack->atlasPath());
+        const QList<int> idle = pack->animations.value("idle").frames;
+        if (!atlas.isNull() && !idle.isEmpty()) {
+            const int f = idle.first();
+            const QImage cell = atlas.copy((f % pack->perRow) * pack->cell.width(),
+                                           (f / pack->perRow) * pack->cell.height(),
+                                           pack->cell.width(), pack->cell.height());
+            // Trim the empty margin so small characters fill the preview.
+            QRect used;
+            for (int y = 0; y < cell.height(); ++y)
+                for (int x = 0; x < cell.width(); ++x)
+                    if (qAlpha(cell.pixel(x, y)) > 20)
+                        used |= QRect(x, y, 1, 1);
+            result = QPixmap::fromImage(cell.copy(used).scaledToHeight(180, Qt::SmoothTransformation));
+        }
+    }
+    cache.insert(shopId, result);
+    return result;
+}
 
 constexpr int ItemPrice = 500;
 constexpr int TileWidth = 160;   // minimum tile width; decides how many columns fit
@@ -41,6 +71,17 @@ protected:
         case RewardKind::Pet:
             PetArt::paintHead(p, square, m_item.id);
             break;
+        case RewardKind::Companion: {
+            const QPixmap still = companionPreview(m_item.id);
+            if (!still.isNull()) {
+                QPixmap fit = still.scaled(size() * devicePixelRatioF(), Qt::KeepAspectRatio,
+                                           Qt::SmoothTransformation);
+                fit.setDevicePixelRatio(devicePixelRatioF());   // sharp and the right size at 150-200 %
+                const QSizeF shown = fit.deviceIndependentSize();
+                p.drawPixmap(QPointF((width() - shown.width()) / 2, height() - shown.height()), fit);
+            }
+            break;
+        }
         case RewardKind::Palette:
             for (const Theme::Palette& pal : Theme::palettes()) {
                 if (pal.id != m_item.id)
@@ -132,7 +173,11 @@ void RewardsPage::refresh()
     m_progress->setValue(qMin(r.stars, ItemPrice));
 
     Ui::clearLayout(m_sections);
-    m_sections->addWidget(section(tr("Companions"), tr("A pet that stays in the sidebar and motivates you."),
+    m_sections->addWidget(section(tr("Special companions"),
+                                  tr("Animated characters that live in the sidebar: they study while you "
+                                     "focus, rest on breaks and celebrate your wins."),
+                                  RewardKind::Companion));
+    m_sections->addWidget(section(tr("Pets"), tr("A pet that walks along the bottom and motivates you."),
                                   RewardKind::Pet));
     m_sections->addWidget(section(tr("Color palettes"), tr("Restyle the whole app."), RewardKind::Palette));
     m_sections->addWidget(section(tr("App icons"), tr("Changes the window and taskbar icon."), RewardKind::Icon));
@@ -155,6 +200,33 @@ QWidget* RewardsPage::section(const QString& title, const QString& subtitle, Rew
             grid->addWidget(tile(item), i / m_columns, i % m_columns);
             ++i;
         }
+    // The original premium companion is announced even before its art is installed.
+    if (kind == RewardKind::Companion && !findReward(OriginalCompanionId)) {
+        auto* soon = new QFrame;
+        soon->setObjectName("RewardTile");
+        soon->setStyleSheet(QString("#RewardTile{background:%1; border-radius:12px; border:2px dashed %2;}")
+                                .arg(Theme::Input.name(), Theme::Accent.name()));
+        soon->setMinimumWidth(TileWidth);
+        auto* c = new QVBoxLayout(soon);
+        c->setContentsMargins(12, 12, 12, 12);
+        QLabel* star = Ui::label("★");
+        star->setAlignment(Qt::AlignCenter);
+        star->setStyleSheet(QString("font-size:40pt; color:%1;").arg(Theme::Accent.name()));
+        c->addWidget(star, 1);
+        QLabel* name = Ui::label(tr("Original companion"));
+        name->setStyleSheet("font-weight:600; font-size:11pt;");
+        name->setAlignment(Qt::AlignCenter);
+        c->addWidget(name);
+        QLabel* desc = Ui::label(tr("A premium productivity buddy made just for Focal. Coming soon · %1 ★")
+                                     .arg(OriginalCompanionPrice), "caption");
+        desc->setWordWrap(true);
+        desc->setAlignment(Qt::AlignCenter);
+        c->addWidget(desc);
+        grid->addWidget(soon, i / m_columns, i % m_columns);
+        ++i;
+    }
+    if (i == 0)
+        col->addWidget(Ui::label(tr("Nothing here yet."), "muted"));
     for (int c = 0; c < m_columns; ++c)
         grid->setColumnStretch(c, 1);
     col->addLayout(grid);
@@ -187,7 +259,7 @@ QWidget* RewardsPage::tile(const RewardItem& item)
     col->addWidget(desc);
 
     QPushButton* action = nullptr;
-    const bool isPet = item.kind == RewardKind::Pet;
+    const bool isPet = item.kind == RewardKind::Pet || item.kind == RewardKind::Companion;
     if (!owned) {
         action = Ui::button(tr("Buy · %1 ★").arg(item.price), "primary");
         if (r.stars < item.price) {
@@ -255,7 +327,8 @@ void RewardsPage::use(const RewardItem& item)
     switch (item.kind) {
     case RewardKind::Icon:    r.icon = item.id; break;
     case RewardKind::Palette: r.palette = item.id; break;
-    case RewardKind::Pet:     r.pets = {item.id}; break;   // one companion: replaces the current one
+    case RewardKind::Pet:
+    case RewardKind::Companion: r.pets = {item.id}; break;   // one companion: replaces the current one
     }
     m_store->commit();
     emit appearanceChanged();

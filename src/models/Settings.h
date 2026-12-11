@@ -21,6 +21,16 @@ struct Settings {
     QString uiMode = "minimal";             // "minimal" (light, calm) or "groovy" (dark, vibrant)
     int interfaceScale = 100;               // percent; enlarges the whole UI (applied at startup)
     bool onboarded = false;
+    // Companion (the pet or character chosen in Rewards).
+    bool companionVisible = true;           // show it at all
+    int companionSize = 100;                // percent, 60-160
+    bool companionMovement = true;          // walks around; off = stays in place
+    int companionIntensity = 1;             // 0 calm, 1 normal, 2 lively (random actions)
+    bool reduceMotion = false;              // still poses only, no walking or effects
+    // Discord Rich Presence (optional; needs the Discord desktop app).
+    bool discordPresence = false;
+    bool discordShowTimer = true;           // countdown of the current focus block / break
+    bool discordShowNames = false;          // what you work on; private by default
 
     bool groovy() const { return uiMode == "groovy"; }
 
@@ -39,7 +49,15 @@ struct Settings {
                 {"customSounds", QJsonArray::fromStringList(customSounds)},
                 {"uiMode", uiMode},
                 {"interfaceScale", interfaceScale},
-                {"onboarded", onboarded}};
+                {"onboarded", onboarded},
+                {"companionVisible", companionVisible},
+                {"companionSize", companionSize},
+                {"companionMovement", companionMovement},
+                {"companionIntensity", companionIntensity},
+                {"reduceMotion", reduceMotion},
+                {"discordPresence", discordPresence},
+                {"discordShowTimer", discordShowTimer},
+                {"discordShowNames", discordShowNames}};
     }
 
     static Settings fromJson(const QJsonObject& o)
@@ -62,6 +80,14 @@ struct Settings {
         for (const QJsonValue& v : o["customSounds"].toArray())
             s.customSounds << v.toString();
         s.onboarded = o["onboarded"].toBool(false);
+        s.companionVisible = o["companionVisible"].toBool(true);
+        s.companionSize = qBound(60, o["companionSize"].toInt(100), 160);
+        s.companionMovement = o["companionMovement"].toBool(true);
+        s.companionIntensity = qBound(0, o["companionIntensity"].toInt(1), 2);
+        s.reduceMotion = o["reduceMotion"].toBool(false);
+        s.discordPresence = o["discordPresence"].toBool(false);
+        s.discordShowTimer = o["discordShowTimer"].toBool(true);
+        s.discordShowNames = o["discordShowNames"].toBool(false);
         return s;
     }
 };

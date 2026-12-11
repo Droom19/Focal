@@ -29,6 +29,8 @@
 #include "StudyPage.h"
 #include "Theme.h"
 #include "CalculatorPage.h"
+#include "CompanionStage.h"
+#include "models/CompanionPack.h"
 #include "TodayPage.h"
 #include "UiHelpers.h"
 #include "data/DataStore.h"
@@ -193,7 +195,15 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
         m_nav->addButton(b, i);
         side->addWidget(b);
     }
-    side->addStretch();
+    // An animated companion (Rewards > Special companions) lives in the free
+    // sidebar space between the menu and the profile bar; otherwise it stays empty.
+    const QString equipped = store->rewards.pets.value(0);
+    if (const CompanionPack* pack = CompanionPack::find(equipped); pack && equipped.startsWith("companion.")) {
+        m_companion = new CompanionStage(store, m_timer, *pack);
+        side->addWidget(m_companion, 1);
+    } else {
+        side->addStretch();
+    }
 
     // User bar: avatar, name, username/status; opens the profile card.
     // It's a button so the whole bar is clickable; its children ignore the mouse.
@@ -254,16 +264,16 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     // With a pet, reserve a free lane under the pages for it to walk in.
     auto* pageArea = new QWidget;
     auto* pageCol = new QVBoxLayout(pageArea);
-    pageCol->setContentsMargins(0, 0, 0, store->rewards.pets.isEmpty() ? 0 : Theme::PetLane);
+    // An animal pet from the shop walks in its own lane at the bottom of the
+    // page area (pages get extra bottom space so it never covers content).
+    const RewardItem* animal = findReward(equipped);
+    const bool showAnimal = animal && animal->kind == RewardKind::Pet && store->settings.companionVisible;
+    pageCol->setContentsMargins(0, 0, 0, showAnimal ? Theme::PetLane : 0);
     pageCol->addWidget(m_pages);
     root->addWidget(pageArea, 1);
     setCentralWidget(central);
-
-    // The companion from the Rewards shop walks in its own lane at the bottom
-    // of the page area (pages get extra bottom space so it never covers content).
-    if (!store->rewards.pets.isEmpty())
-        if (const RewardItem* pet = findReward(store->rewards.pets.first()))
-            m_pets << new RoamingPet(pet->id, pet->name, central, Theme::SidebarWidth);
+    if (showAnimal)
+        m_pets << new RoamingPet(animal->id, animal->name, central, Theme::SidebarWidth);
 
     connect(m_nav, &QButtonGroup::idClicked, this, &MainWindow::navigate);
     connect(settings, &QPushButton::clicked, this, &MainWindow::openSettings);
@@ -303,9 +313,26 @@ MainWindow::MainWindow(DataStore* store, PomodoroTimer* timer, QWidget* parent)
     connect(m_store, &DataStore::changed, this, updateSidebar);
     updateSidebar();
     connect(m_store, &DataStore::starsEarned, this, [this](int delta, const QString& reason) {
-        if (delta > 0)
+        if (delta > 0) {
             for (RoamingPet* pet : m_pets)
                 pet->celebrate(tr("+%1 ★  %2").arg(delta).arg(reason));
+            if (m_companion)   // a task, habit, candle or review was completed
+                m_companion->celebrate();
+        }
+    });
+    // Reaching the daily focus goal gets the companion's special move.
+    // Remembered per day, so the first goal after midnight is celebrated too.
+    auto goalMetToday = [this] {
+        return m_store->focusMinutesOn(QDate::currentDate()) >= m_store->settings.dailyGoalMinutes;
+    };
+    if (goalMetToday())
+        m_goalDay = QDate::currentDate();
+    connect(m_store, &DataStore::changed, this, [this, goalMetToday] {
+        if (goalMetToday() && m_goalDay != QDate::currentDate()) {
+            m_goalDay = QDate::currentDate();
+            if (m_companion)
+                m_companion->celebrateGoal();
+        }
     });
     // Shown on the next event-loop turn (queued), so whoever was saving can roll
     // back first; a blocking dialog right here could let another save run in between.

@@ -13,6 +13,7 @@ class QButtonGroup;
 class QPushButton;
 class QStackedWidget;
 class CalculatorPage;
+class CompanionStage;
 class StudyPage;
 
 // Main window: left sidebar navigation (Today, Study, Habits & Deep Work,
@@ -54,6 +55,8 @@ private:
     CalculatorPage* m_calculator;
     QPushButton* m_stars;
     QList<RoamingPet*> m_pets;
+    CompanionStage* m_companion = nullptr;   // animated character in the sidebar, if any
+    QDate m_goalDay;   // day the daily focus goal was last reached (celebrated once per day)
     QPushButton* m_userBar;
     AvatarWidget* m_userAvatar;
     QLabel* m_userName;
