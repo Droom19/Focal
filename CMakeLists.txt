@@ -67,3 +67,21 @@ qt_add_executable(Focal WIN32
 
 target_include_directories(Focal PRIVATE src)
 target_link_libraries(Focal PRIVATE Qt6::Widgets Qt6::Multimedia)
+
+# ---- Tests (ctest) ---------------------------------------------------------
+option(FOCAL_BUILD_TESTS "Build the Focal unit tests" ON)
+if(FOCAL_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(focal_tests
+        tests/tst_focus.cpp
+        src/Theme.cpp
+        src/data/DataStore.cpp
+        src/models/Flashcard.cpp
+        src/models/PlannerTask.cpp
+        src/models/Rewards.cpp
+    )
+    target_include_directories(focal_tests PRIVATE src)
+    target_link_libraries(focal_tests PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME focal_tests COMMAND focal_tests)
+endif()

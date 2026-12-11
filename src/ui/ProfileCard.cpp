@@ -187,11 +187,15 @@ void ProfileCard::refreshStats()
         ? tr("Focusing with Focal since %1").arg(QLocale(QLocale::English).toString(first, "MMM d, yyyy"))
         : QString());
 
+    int completedBlocks = 0;   // partial blocks count as time, not for this badge
+    for (const FocusSession& f : s.focusSessions)
+        completedBlocks += f.completed;
+
     // Badges are earned by using the app.
     struct Badge { QString emoji, tip; bool earned; };
     const QList<Badge> badges = {
         {"🔥", tr("Week streak: 7 days in a row"), s.bestStreak() >= 7 || streak >= 7},
-        {"🍅", tr("Pomodoro pro: 10+ focus sessions"), s.focusSessions.size() >= 10},
+        {"🍅", tr("Pomodoro pro: 10+ focus sessions"), completedBlocks >= 10},
         {"🧠", tr("Deep thinker: 3+ deep work sessions"), s.deepWork.size() >= 3},
         {"⭐", tr("Star collector: 1,000 stars earned"), s.rewards.totalEarned >= 1000},
         {"🎨", tr("Stylist: owns a color palette"), s.rewards.owned.join(',').contains("palette.")},

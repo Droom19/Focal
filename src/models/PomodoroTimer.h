@@ -36,6 +36,8 @@ public slots:
     void reset();
     void skip();
     void resetAll();       // back to the first focus block, no intention
+    // Focal is closing: record the focus time of the block in progress.
+    void recordProgressOnQuit();
 
 signals:
     void ticked();          // ~10 times per second while running
@@ -44,6 +46,10 @@ signals:
 private:
     void finishStage(bool completed);
     void onSettingsChanged();
+    // Focus time tracking (independent of the candle reward):
+    qint64 focusedMs() const;          // running time of this focus block, pauses excluded
+    void checkpoint();                 // writes the block in progress to disk
+    bool recordFocus(bool completed);  // ends the block in history; true if data changed
     qint64 configuredMs(Stage stage) const;   // duration from current Settings
 
     DataStore* m_store;
@@ -53,6 +59,7 @@ private:
     qint64 m_remainingAtStart = 0;  // remaining ms when the clock (re)started
     QElapsedTimer m_clock;
     QTimer m_timer;
+    QTimer m_checkpointTimer;   // every 30 s while a focus block runs
     int m_completedFocus = 0;
     QString m_intention;
     SoundPlayer m_sound;

@@ -83,7 +83,7 @@ PomodoroPage::PomodoroPage(DataStore* store, PomodoroTimer* timer, QWidget* pare
     m_ring->setFixedSize(170, 170);
     side->addWidget(m_ring, 0, Qt::AlignHCenter);
     side->addWidget(Ui::divider());
-    side->addWidget(Ui::label(tr("Completed sessions"), "muted"));
+    side->addWidget(Ui::label(tr("Today's sessions"), "muted"));
     m_sessionList = new QVBoxLayout;
     m_sessionList->setSpacing(8);
     side->addLayout(m_sessionList);
@@ -146,8 +146,10 @@ void PomodoroPage::refreshSummary()
         if (it->end.date() != today)
             continue;
         auto* row = new QHBoxLayout;
-        row->addWidget(Ui::colorDot(Theme::Accent, 8));
-        auto* name = Ui::label(it->label);
+        row->addWidget(Ui::colorDot(it->completed ? Theme::Accent : Theme::TextMuted, 8));
+        auto* name = Ui::label(it->completed
+            ? it->label
+            : tr("%1 (ended early, %2)").arg(it->label, Ui::minutesText(it->minutes())));
         name->setWordWrap(true);
         row->addWidget(name, 1);
         row->addWidget(Ui::label(it->end.time().toString("HH:mm"), "caption"));

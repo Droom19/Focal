@@ -65,6 +65,18 @@ public:
     void toggleHabit(const QString& habitId, const QDate& day);
     bool buyReward(const QString& itemId);              // false if not enough stars
 
+    // ---- Focus time (Pomodoro) --------------------------------------------------
+    // Time tracking is separate from the candle reward: any block with at least
+    // this much real focus is recorded, finished or not.
+    static constexpr int MinRecordedFocusSeconds = 60;
+    // Stores the block in progress and saves quietly, so a crash or power cut
+    // loses at most one checkpoint interval.
+    void checkpointFocus(const FocusSession& progress);
+    // Moves the block in progress into focusSessions (if long enough and not
+    // already recorded) and clears it. Does not save. Returns true if there
+    // was a block in progress, i.e. the data changed.
+    bool recordActiveFocus(bool completed);
+
     // ---- Queries ------------------------------------------------------------
     QMap<QDate, int> focusMinutesByDay() const;  // Pomodoro + Deep Work
     int focusMinutesOn(const QDate& day) const;
@@ -94,6 +106,8 @@ public:
         QString intention;
     };
     std::optional<ActiveDeepWork> activeDeepWork;
+    // The Pomodoro focus block in progress (saved to disk; see checkpointFocus).
+    std::optional<FocusSession> activeFocus;
 
     QString backupPath() const { return m_backupPath; }   // set when a damaged file was backed up
 

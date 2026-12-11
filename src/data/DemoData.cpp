@@ -49,11 +49,14 @@ void DemoData::fill(DataStore& store)
     for (int daysAgo = 0; daysAgo < int(std::size(blocks)); ++daysAgo) {
         for (int b = 0; b < blocks[daysAgo]; ++b) {
             FocusSession s;
-            s.minutes = 25;
+            s.id = DataStore::newId();
+            s.seconds = 25 * 60;
+            s.completed = true;
             s.label = labels[(daysAgo + b) % labels.size()];
             s.end = at(daysAgo, 9 + b, 25);
             if (s.end > QDateTime::currentDateTime())   // keep "today" in the past
                 s.end = QDateTime::currentDateTime().addSecs(-60 * (b + 1));
+            s.start = s.end.addSecs(-s.seconds);
             store.focusSessions.append(s);
         }
     }

@@ -106,6 +106,10 @@ int main(int argc, char* argv[])
                         "A copy of the old file was kept at:\n%1").arg(store.backupPath()));
         break;
     }
+    // Focal was closed unexpectedly during a focus block last time: keep the
+    // time up to the last checkpoint (recorded once, by the block's id).
+    if (store.recordActiveFocus(false))
+        store.save();
     applyTheme(app, store);
 
     if (!store.settings.onboarded) {
@@ -156,5 +160,7 @@ int main(int argc, char* argv[])
     };
     buildWindow(false);
     QTimer::singleShot(450, window, &MainWindow::showTodayReminder);
-    return app.exec();
+    const int code = app.exec();
+    timer.recordProgressOnQuit();   // closing Focal ends the focus block; its time counts
+    return code;
 }

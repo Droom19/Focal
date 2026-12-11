@@ -195,6 +195,7 @@ void DataStore::clearAll()
     habits.clear();
     deepWork.clear();
     activeDeepWork.reset();   // a session started before the reset doesn't carry over
+    activeFocus.reset();
     tasks.clear();
     categories.clear();
     rewards = Rewards();
@@ -286,13 +287,41 @@ void DataStore::addDefaultCategories()
                   {newId(), "Personal", Theme::Swatches[1]}};
 }
 
+void DataStore::checkpointFocus(const FocusSession& progress)
+{
+    activeFocus = progress;
+    save(false);   // quiet: a failed save stays pending and is retried
+}
+
+bool DataStore::recordActiveFocus(bool completed)
+{
+    if (!activeFocus)
+        return false;
+    FocusSession s = *activeFocus;
+    activeFocus.reset();
+    bool known = false;   // the same block must never be counted twice
+    for (const FocusSession& f : focusSessions)
+        known = known || (!s.id.isEmpty() && f.id == s.id);
+    if (!known && s.seconds >= MinRecordedFocusSeconds) {
+        s.completed = completed;
+        if (s.id.isEmpty())
+            s.id = newId();
+        focusSessions.append(s);
+    }
+    return true;
+}
+
 QMap<QDate, int> DataStore::focusMinutesByDay() const
 {
-    QMap<QDate, int> minutes;
+    // Seconds are summed per day first, so short partial blocks add up.
+    QMap<QDate, int> seconds;
     for (const FocusSession& s : focusSessions)
-        minutes[s.end.date()] += s.minutes;
+        seconds[s.end.date()] += s.seconds;
     for (const DeepWorkSession& s : deepWork)
-        minutes[s.start.date()] += s.minutes;
+        seconds[s.start.date()] += s.minutes * 60;
+    QMap<QDate, int> minutes;
+    for (auto it = seconds.cbegin(); it != seconds.cend(); ++it)
+        minutes[it.key()] = it.value() / 60;
     return minutes;
 }
 
@@ -376,7 +405,7 @@ QString DataStore::newId()
 
 QJsonObject DataStore::toJson() const
 {
-    return {{"version", 1},
+    QJsonObject root{{"version", 1},
             {"settings", settings.toJson()},
             {"focusSessions", toArray(focusSessions)},
             {"decks", toArray(decks)},
@@ -386,12 +415,18 @@ QJsonObject DataStore::toJson() const
             {"tasks", toArray(tasks)},
             {"rewards", rewards.toJson()},
             {"profile", profile.toJson()}};
+    if (activeFocus)
+        root["activeFocus"] = activeFocus->toJson();
+    return root;
 }
 
 void DataStore::fromJson(const QJsonObject& root)
 {
     settings = Settings::fromJson(root["settings"].toObject());
     focusSessions = fromArray<FocusSession>(root["focusSessions"]);
+    activeFocus.reset();
+    if (root["activeFocus"].isObject())   // Focal closed unexpectedly mid-block
+        activeFocus = FocusSession::fromJson(root["activeFocus"].toObject());
     decks = fromArray<Deck>(root["decks"]);
     habits = fromArray<Habit>(root["habits"]);
     deepWork = fromArray<DeepWorkSession>(root["deepWork"]);
